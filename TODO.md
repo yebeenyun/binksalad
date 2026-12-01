@@ -1,40 +1,44 @@
-# Binksalad implementation checklist
+# 빙크샐러드 구현 현황
 
-## Delivered local MVP
+기준: 2026-12-01 · [원래 요구사항](./request.md) · [사용자/운영자 HTML 가이드](./guide.html) · [작업 및 검증 기록](./docs/requests/2026-12-01.md)
 
-- [x] Responsive Korean finance UI with mobile navigation and live API data.
-- [x] Owner first-run setup, username/password login, logout, expiring sessions, CSRF checks, and login throttling.
-- [x] SQLite persistence for households, members, account labels, categories, transactions, imports, credentials, notifications, and audit history.
-- [x] Manual transaction create/edit/delete, keyword/type/category/month filters, and audit records.
-- [x] Server-side XLSX upload, KakaoBank-style column recognition, optional password-protected workbook decryption, row validation, editable preview, and import history.
-- [x] Duplicate detection, atomic import writes, optional AES-256-GCM password storage, credential deletion, and learned merchant/category rules.
-- [x] Database-derived monthly totals, six-month trends, expense categories, top merchants, recurring-payment candidates, and month-over-month increase insights.
-- [x] Import notifications with read/unread state.
-- [x] Shared-household one-time invitations with seven-day expiry, hashed invitation tokens, membership listing/removal, and read/edit permissions.
-- [x] Enforce read-only members on transaction changes, statement imports, and saved-credential deletion.
-- [x] Create KakaoBank account labels, select an account for each statement import, and deduplicate within the selected account.
-- [x] Internal-network launcher and temporary Cloudflare HTTPS launcher.
-- [x] Smoke-test first-run setup, reload persistence, empty dashboard, and no horizontal overflow at mobile width.
-- [x] README documentation in Korean and English.
-- [x] End-to-end test for setup, authentication, manual transactions, import/deduplication, category learning, analytics, notification state, and credential deletion.
+## 이번에 요청한 다섯 기능
 
-## Remaining product requirements
+| 항목 | 점검 전 → 현재 | 아직 필요한 확인 |
+|---|---|---|
+| 1. 카카오 로그인 | 기존 공식 OAuth 코드 흐름 유지. 로컬 계정으로 한 번 연결한 뒤 카카오로 로그인. 설정하지 않으면 비밀번호 가입/로그인 사용 | 실제 개발자 앱에서 연결 → 콜백 → 로그아웃 → 카카오 재로그인 |
+| 2. 계좌 가계부 | 계좌 별칭·선택적 끝 4자리·수동 거래·월별 집계 제공. 별도 공용 장부를 만들고 전환 가능 | **은행 자동조회 미구현.** 승인된 금융 연동이 확보되기 전에는 은행 발급 XLSX를 사용 |
+| 3. 카카오톡 초대 | 신규 가입 링크만 표시 → 공식 KakaoTalk Share 버튼(선택), 키 없는 링크 복사, 기존 계정 수락, 장부 전환. 조회/편집 권한 분리 | 공유 도메인/공개 JS 키 등록 후 실제 톡방 수신 및 휴대폰 수락 |
+| 4. 앱에서 명세서 업로드·분석 | 소유자/관리자: 계좌 선택 → 최대 10 MiB XLSX → 서버 복호화·검증 → 편집 가능한 미리보기 → 확정 → 이력·월별 집계 | 익명화한 실제 은행 원본 확인. 채팅 TXT·PDF·사진은 지원 대상 아님 |
+| 5. 중복 자동 처리 | 같은 계좌의 파일 내부/재업로드 중복 건너뜀. 모두 중복이어도 `0건 추가` 이력을 확정 가능. 수동으로 고친 분류 유지 | 거래 ID 없는 원본에서 동일 일시·내용·금액·잔액인 서로 다른 실거래는 구분 불가 |
 
-- [ ] Inspect and validate the encrypted KakaoBank reference workbook using its actual password; the password was not provided.
-- [x] Add official Kakao OAuth authorization-code login and account linking.
-- [ ] Configure real Kakao Developer credentials and complete a live provider callback test.
-- [ ] Add Kakao profile management and Kakao app-side unlink/revoke behavior.
-- [ ] Add household creation/switching and joining an existing household with an already-created Binksalad account. Invitation signup, member management, and read/edit permissions are implemented.
-- [ ] Implement and verify direct KakaoBank account discovery through an authorized official integration, if available. Current workflow uses user-downloaded XLSX files and local account labels.
-- [ ] Add date-range filters and household filters to transaction search.
-- [ ] Reproduce and verify all historical formulas and classifications in the reference household workbook.
-- [ ] Add quarterly, annual, and year-over-year reports; broaden recurring and unusual-spending analysis.
-- [ ] Add detailed transaction-level contributors to spending-change explanations and optional AI-generated insights grounded in verified data.
-- [ ] Add notification preferences, analysis-complete/invitation notifications, and optional email/push delivery.
-- [ ] Add automated database/key backups and production key-management/deployment hardening.
-- [ ] Test wrong-password behavior with a known encrypted fixture, complete mobile workflows, and tunnel operation with `cloudflared` installed.
-- [ ] Run security testing and verify authorization/data isolation after multi-user support is implemented.
+## 구현·검증된 범위
 
-## Release status
+- [x] 로컬 최초 소유자 설정, 일반 회원가입, 로그인·로그아웃, 만료 세션·CSRF 검사·로그인 시도 제한.
+- [x] SQLite에 사용자·장부·계좌·분류·거래·이력·알림 저장. 개인/공용을 분리하고 선택한 장부의 멤버십·권한을 서버에서 확인.
+- [x] 거래 수동 추가/내용·분류 수정/삭제, 월·계좌·유형·분류·검색어 필터, 변경 감사 기록.
+- [x] XLSX 헤더 인식, 행 검증, 가져오기 전 수정, 원자적 저장. 중복 키와 DB 고유 제약으로 원본 기준 중복 방지.
+- [x] 엑셀 암호 선택 저장(AES-256-GCM), 사용자·장부·파일 형식별 재사용/삭제. 합성 암호화 XLSX로 틀린 암호 거부, 올바른 암호·저장값 재사용 확인.
+- [x] 월별 수입/지출/순저축/저축률, 6개월 추이, 상위 거래처, 분류 교정 학습, 반복 지출 후보, 전월 대비 증가 설명. 새 거래를 가져온 사용자에게 읽음 처리 가능한 앱 내 알림.
+- [x] 장부 전체 공유 경고, 빈 공용 장부 생성, 멤버십 전환, 7일·1회 초대, 취소/제외. 회원가입 수락과 기존 계정 수락 모두 지원.
+- [x] 뱅크샐러드 참고의 녹색 강조·카드형 화면, 자체 `favicon.svg` 로고, 반응형 탐색, 로그인 전후 HTML 가이드, 한국어·영어 README.
+- [x] 첫 이용 시 6단계 온보딩: 실제 화면·권한별 안내, 우하단 고정 이전/다음, 건너뛰기/완료 기억, 설정·HTML 가이드에서 다시 시작.
+- [x] 내부망/임시 터널 실행 스크립트 제공. 프로덕션 빌드의 `/` 및 `/guide.html` 접근 확인.
+- [x] `npm test` 6/6 통과, `npm run build` 성공. 브라우저에서 키 없는 소유자 설정 → 파일 2회 업로드 → 조회 초대 → 기존 가입자 수락 → 공유 2건/개인 0건 확인. 390px에서 거래 화면·가이드의 가로 넘침 없음.
 
-This is a working, data-backed app with invitation-based shared household access, account-labeled statement imports, and role-enforced read-only members. Kakao Login is implemented but requires app credentials and a stable registered redirect URI for a live callback test. KakaoBank account listing is not directly integrated: users select a local account label when importing a downloaded statement. Household switching, direct bank integration, and other remaining requirements above are incomplete. External access requires the owner account to be initialized locally first. The temporary tunnel and encrypted bank reference still need validation with the required provider URL and workbook password.
+## 운영자가 준비하거나 실제 환경에서 검증할 것
+
+- [ ] [카카오 설정 안내](./guide.html#kakao)에 따라 고정 주소, 로그인 ON, REST 키·시크릿·정확한 Redirect URI를 등록하고 실계정으로 테스트.
+- [ ] JavaScript 키, SDK 도메인, 제품 링크 웹 도메인을 등록하고 실제 기기에서 공유/취소/수신 확인. 키 미설정 시 운영 가능한 경로는 링크 복사.
+- [ ] `request.md`의 **두 참조 엑셀은 현재 작업공간에 없음**. 익명화한 은행 서식과 기존 가계부(수식 보존)를 안전한 로컬 경로에 준비해 대조. 필요한 파일 열기 암호는 로컬에서 입력하고 Git/채팅으로 공유하지 않기.
+- [ ] 승인된 은행 연동의 이용 자격·계약·사용자 동의·실제 거래 API 확인. 카카오 로그인이나 계좌 별칭을 은행 동기화 완료로 간주하지 않기.
+- [ ] Windows 런처, 실제 LAN·`cloudflared` 터널, 고정 HTTPS 프록시, 모바일 인앱브라우저 검증.
+
+## 원 사양의 남은 개발 항목
+
+- [ ] 카카오 프로필 관리와 제공자 측 연결 해제/동의 철회(현재는 로컬 연결만 해제), 관리자 역할 부여/변경 UI.
+- [ ] 거래 임의 날짜 **범위** 조회, 전체 목록 페이지 이동, 최신 거래일을 포함한 상세 동기화 상태, 이력에서 행별 오류 다시 보기.
+- [ ] 실제 참조 가계부의 수식/분류 보존 검증, 분기·연간·전년 비교, 이상 지출·거래 단위 기여도 분석, 검증된 데이터 기반 선택적 AI 설명.
+- [ ] 알림 선호 설정, 분석 완료·초대·멤버 변경 알림, 메일·푸시.
+- [ ] 계좌별로 서로 다른 파일 암호 관리(현재 한 사용자의 한 가계부에서 카카오뱅크 XLSX 암호 1개), 대용량 처리 개선.
+- [ ] 자동 DB·키 백업 및 복원 훈련, 운영 키 관리, 독립적인 운영 보안 점검. 기능/권한 회귀 테스트 통과가 운영 보안 인증을 뜻하지 않음.

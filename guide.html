@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#007954">
+  <meta name="referrer" content="strict-origin">
+  <title>빙크샐러드 · 사용자와 개발자 가이드</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./src/guide.css">
+</head>
+<body>
+<header id="top"><a class="brand" href="./"><img src="./favicon.svg" width="38" height="38" alt="">빙크샐러드</a><a href="#contents">목차</a></header>
+<main>
+  <section class="intro">
+    <p class="label">빙크샐러드 이용 안내</p>
+    <h1>첫 거래부터 함께 보는 가계부까지</h1>
+    <p>카카오 계정 없이 시작해도 됩니다. 은행에서 발급한 엑셀을 내 서버에 가져오고, 원할 때만 다른 사람을 초대하세요.</p>
+    <div class="paths"><a id="open-tour" href="./?tour=1">앱에서 튜토리얼 시작 →</a><a href="#start">사용자 · 처음 시작하기 →</a><a href="#install">개발자 · 서버 설치하기 →</a><a href="#kakao">운영자 · 카카오 설정하기 →</a></div>
+  </section>
+  <nav id="contents" aria-label="가이드 목차"><h2>목차</h2><ol>
+    <li><a href="#start">계정 만들기와 로그인</a></li><li><a href="#ledger">개인·공용 가계부와 계좌 별칭</a></li>
+    <li><a href="#import">거래내역서 준비·미리보기·암호</a></li><li><a href="#duplicates">중복 처리와 연습용 예시</a></li>
+    <li><a href="#reports">결과 확인과 월별 관리</a></li><li><a href="#invite">카카오톡·링크 초대와 수락</a></li>
+    <li><a href="#install">개발 환경 설치와 실행</a></li><li><a href="#kakao">카카오 개발자 콘솔 설정</a></li>
+    <li><a href="#network">휴대폰과 외부 HTTPS 접속</a></li><li><a href="#operations">백업·복구·인수 테스트</a></li>
+    <li><a href="#trouble">증상별 해결 방법</a></li>
+  </ol></nav>
+
+  <section id="start"><p class="label">사용자 · 01</p><h2>어떤 계정으로 시작할까요?</h2>
+    <p>처음 로그인해 장부가 열리면 6단계 둘러보기가 시작됩니다. 오른쪽 아래에 고정된 <strong>이전·다음</strong>으로 실제 화면을 둘러보세요. 첫 단계의 이전은 비활성이고 마지막에는 <strong>완료</strong>가 표시됩니다. 어느 단계에서나 <strong>건너뛰기</strong> 또는 <kbd>Esc</kbd>로 원래 화면으로 돌아갑니다. 튜토리얼은 거래를 만들거나 파일을 전송하지 않습니다. 완료·건너뛰기는 이 브라우저의 계정별로 기억하며 <strong>설정 → 튜토리얼 다시 보기</strong>에서 다시 열 수 있습니다. 파일로 이 가이드를 열었다면 먼저 서버를 실행하고 앱 주소로 접속하세요.</p>
+    <dl>
+      <dt>서버를 처음 여는 사람</dt><dd><a href="#install">설치</a> 후 서버를 실행한 컴퓨터에서 앱을 엽니다. <strong>내 가계부 시작하기 → 비밀번호 → 가계부 만들기</strong>를 누르세요. 첫 사용자 이름은 <code>owner</code>입니다. 다음부터 같은 서버에 이 이름과 비밀번호로 로그인합니다.</dd>
+      <dt>나만의 가계부를 만들 사람</dt><dd>운영자에게 서버 주소를 받습니다. 첫 설정이 끝난 서버의 로그인 화면에서 <strong>회원가입</strong>을 선택하세요. 사용자 이름(영문 소문자·숫자·점·밑줄·하이픈, 3~32자), 비밀번호(12~256자)와 확인값을 입력합니다. 가입 직후 빈 개인 가계부가 열리며 다른 사용자의 거래는 보이지 않습니다.</dd>
+      <dt>초대 링크를 받은 사람</dt><dd>일반 회원가입부터 할 필요가 없습니다. <strong>받은 링크</strong>를 열고 <a href="#invite">받는 사람 순서</a>를 따르세요. 이미 계정이 있어도 개인 거래를 옮기지 않고 참여할 수 있습니다.</dd>
+      <dt>다음부터 카카오 계정으로 로그인할 사람</dt><dd>먼저 이 서버의 로컬 계정으로 로그인하고 <strong>설정 → 카카오 계정 연결</strong>에서 한 번 연결해야 합니다. 연결 후 로그아웃하고 <strong>카카오 계정으로 로그인</strong>을 선택하세요. 처음 보는 카카오 ID로 계정을 자동 생성하거나 이메일이 같은 사용자를 자동 병합하지 않습니다.</dd>
+    </dl>
+    <p class="note">카카오 로그인은 신원 확인, 카카오톡 공유는 초대장 전달입니다. 둘 다 은행 계좌 조회 권한이 아닙니다. 로그인 비밀번호와 엑셀 파일 열기 암호도 서로 다릅니다. 은행 인증서·OTP·계좌 비밀번호는 입력하지 마세요.</p>
+  </section>
+  <section id="ledger"><p class="label">사용자 · 02</p><h2>공유할 계좌는 별도 가계부에 담으세요</h2>
+    <ol><li>화면 상단의 <strong>현재 가계부</strong>를 확인합니다. 내 계좌만 기록한다면 개인 가계부를 그대로 사용합니다.</li>
+      <li>생활비 계좌 하나만 공유하려면 <strong>가계 관리 → 새 공용 가계부 이름</strong>에 예를 들어 ‘우리집 생활비’를 입력하고 <strong>빈 가계부 만들기</strong>를 누릅니다. 새 장부로 전환됩니다. 개인 장부의 계좌·거래·비밀번호는 복사되지 않습니다.</li>
+      <li><strong>가계 관리 → 카카오뱅크 계좌 별칭</strong>에서 ‘생활비 통장’처럼 알아보기 쉬운 이름(1~50자)을 입력하고 <strong>계좌 추가</strong>를 누릅니다. 계좌번호 끝 4자리는 선택 사항입니다. 은행에서 조회하는 과정은 없습니다.</li>
+      <li>계좌가 목록에 나타나면 <strong>가져오기</strong>로 이동합니다. 여러 계좌는 각각 별칭을 만들고, 같은 통장은 매달 같은 별칭을 사용하세요. 거래가 연결된 별칭은 삭제할 수 없습니다.</li></ol>
+    <p class="note"><strong>공유 단위는 계좌 별칭이 아니라 가계부 전체입니다.</strong> 기존 개인 가계부에서 초대 링크를 만들면 그 가계부가 공용으로 바뀝니다. 수락한 사람은 그 안의 모든 계좌와 과거·이후 거래를 볼 수 있습니다. 같은 가계부에서 계좌 필터를 걸어도 다른 계좌를 숨기는 권한 설정은 아닙니다.</p>
+  </section>
+  <section id="import"><p class="label">사용자 · 03</p><h2>거래내역서를 가져오는 순서</h2>
+    <h3>1. 은행 원본 파일 준비</h3>
+    <p>카카오뱅크에서 대상 계좌와 기간을 선택해 거래내역 내려받기/발급 기능으로 <strong>엑셀(.xlsx)</strong>을 받으세요. 발급 메뉴와 전달 방법은 은행 앱 버전에 따라 다릅니다. 카카오톡이나 이메일로 받은 경우 첨부된 원본 엑셀을 먼저 기기의 ‘파일’ 또는 ‘다운로드’에 저장하세요. 이 앱은 카카오톡 채팅·알림을 읽지 않으며 PDF 증명서, 스크린샷, 카톡 대화 TXT, CSV, 구형 XLS나 임의의 카카오페이 명세서를 변환하지 않습니다.</p>
+    <p>한 번에 파일 하나, 최대 10 MiB입니다. 파서는 각 시트의 첫 30행에서 <b>거래일시 + 내용 + 거래금액</b> 또는 <b>거래일시 + 내용 + 입금액·출금액 두 열</b> 조합을 찾습니다. ‘적요’, ‘거래일자’ 등 일부 별칭도 인식합니다. 거래 후 잔액·상대방·구분·메모(카테고리)는 선택입니다. 금액은 원 단위 정수여야 합니다.</p>
+    <h3>2. 파일 선택과 암호</h3>
+    <ol><li>소유자 또는 관리자로 <strong>가져오기 → 가져올 계좌</strong>에서 별칭을 고릅니다. 목록이 비어 있으면 <strong>계좌 추가하기</strong>로 돌아갑니다.</li>
+      <li><strong>엑셀 파일 선택</strong>을 눌러 원본을 고릅니다. 일반 엑셀은 비밀번호를 비워 둡니다. 암호화된 파일이면 <strong>엑셀 비밀번호</strong>에 발급 시 안내된 <em>파일 열기 암호</em>를 입력하세요. 암호를 추측하는 기능은 없습니다.</li>
+      <li>내 서버에서 재사용할 때만 비밀번호 저장에 체크하세요. <strong>미리보기 만들기</strong>를 누르면 서버에서 읽고 임시 업로드를 삭제합니다. 이때까지 거래는 저장되지 않습니다.</li></ol>
+    <h3>3. 미리보기에서 확인하고 확정</h3>
+    <ol><li><strong>파일명, 계좌 별칭, 인식·중복·검증 오류 건수</strong>를 원본과 대조합니다. 오류가 있으면 시트명·행번호를 확인하세요(화면에는 처음 10건). 빈 날짜나 0원 행 등은 거래로 인식하지 않습니다. 예상과 다르면 <strong>취소</strong>하고 파일부터 확인합니다.</li>
+      <li>중복이 아닌 행의 <strong>내용·카테고리</strong>를 바로잡습니다. 날짜나 금액이 잘못 읽혔다면 확정하지 말고 원본을 확인하세요.</li>
+      <li><strong>중복 제외 후 가져오기</strong>를 한 번 누릅니다. 검증 오류 행은 제외됩니다. 모두 중복이면 <strong>모두 중복 · 이력만 기록</strong>으로 0건 추가를 남길 수 있습니다. 유효한 행이 없으면 취소 후 다시 준비합니다.</li>
+      <li>완료 메시지와 <strong>가져오기 이력</strong>에서 계좌·파일명·시각·건수를 확인합니다. 해당 거래의 월로 바꾸어 대시보드를 엽니다. 미리보기는 약 10분만 유효하며 서버 재시작 후에는 다시 만들어야 합니다.</li></ol>
+    <p class="note">저장은 최종 확정 시에만 적용됩니다. 저장 범위는 <strong>내 사용자 + 현재 가계부 + 카카오뱅크 XLSX 형식</strong>이며 별칭별로 암호를 나누지는 않습니다. 다음 파일은 암호란을 비워 저장값을 사용합니다. 파일 암호가 바뀌면 새 값을 입력하고 저장에 다시 체크해 확정하세요. <strong>설정 → 카카오뱅크 엑셀 비밀번호 → 삭제</strong>는 내 저장값만 지우며 거래는 지우지 않습니다.</p>
+  </section>
+  <section id="duplicates"><p class="label">사용자 · 04</p><h2>중복을 어떻게 구분하나요?</h2>
+    <p>가계부 안에서 <strong>계좌 별칭의 ID, 거래일시, 원본 내용(앞뒤 공백 제외), 부호 있는 금액, 거래 후 잔액</strong>이 같은 가져오기 행을 같은 거래로 취급합니다. 파일명·행번호·내가 고친 표시 이름이나 카테고리는 기준이 아닙니다. 파일 내의 반복 행, 기간이 겹치는 다른 파일, 이미 저장된 거래를 검사하며 확정 시에도 DB 고유 제약이 중복 저장을 막습니다.</p>
+    <p>다른 별칭에 넣으면 같은 파일도 다른 계좌의 거래입니다. 수동으로 만든 거래와 엑셀 행은 자동 병합하지 않습니다. 잔액이 비어 있고 나머지 값까지 같은 실제 두 결제는 구별할 수 없습니다. 반대로 원본 내용·잔액이 달라지면 새 행일 수 있으므로 은행 합계와 대조하세요.</p>
+    <h3>은행 파일 없이 한 번 연습하기</h3>
+    <p>빈 테스트 가계부에서 아래 <strong>가상 예시</strong>를 엑셀 첫 행부터 입력하고 <code>practice.xlsx</code>로 저장합니다. 날짜는 아래처럼 한 셀에 넣으세요. 운영 통장 별칭에는 연습 파일을 넣지 마세요.</p>
+    <div class="table-wrap"><table><caption>연습용 거래내역 · 실거래 아님</caption><thead><tr><th>거래일시</th><th>내용</th><th>거래금액</th><th>거래 후 잔액</th></tr></thead><tbody>
+      <tr><td>2026-03-01 09:00:00</td><td>회비</td><td>100000</td><td>100000</td></tr>
+      <tr><td>2026-03-02 12:00:00</td><td>점심</td><td>-12500</td><td>87500</td></tr>
+      <tr><td>2026-03-02 12:00:00</td><td>점심</td><td>-12500</td><td>87500</td></tr>
+    </tbody></table></div>
+    <p><b>예상 결과:</b> 첫 미리보기 3건 인식·1건 중복 → 2건 추가. 2026년 3월 수입 100,000원, 지출 12,500원, 순저축 87,500원입니다. 같은 별칭에 같은 파일을 다시 올리면 3건 중복·0건 추가이며 합계는 그대로입니다.</p>
+  </section>
+  <section id="reports"><p class="label">사용자 · 05</p><h2>결과 확인과 다음 달 갱신</h2>
+    <ul><li><strong>대시보드</strong>: 상단 조회 월의 장부 전체 수입·지출, 순저축(수입−지출), 저축률, 최근 거래와 최근 성공한 가져오기를 표시합니다. 수입이 없으면 저축률은 ‘—’입니다. 월은 업로드한 달이 아니라 <em>거래가 일어난 달</em>로 고르세요.</li>
+      <li><strong>거래 내역</strong>: 월·계좌·유형·카테고리·검색어를 조합합니다. 현재 화면은 조건에 맞는 최신 100건까지 표시합니다. 편집 권한이 있으면 <strong>직접 추가</strong>에서 수입/지출을 고른 뒤 금액을 양의 원 단위로 입력합니다. 행의 수정 버튼으로 내용·카테고리를 바꾸고 체크로 저장합니다. 삭제에는 확인이 필요합니다.</li>
+      <li><strong>지출 분석</strong>: 최근 6개월 추이와 카테고리 합계를 확인합니다. 전월 지출이 있던 분류가 15% 이상이면서 1만원 이상 증가하면 변화 문구가 나타납니다. 서로 다른 3개월 이상 나온 동일 거래명은 반복 지출 <em>후보</em>이지 정기결제 확정이 아닙니다. 표시값은 저장된 거래의 집계이며 AI가 추정한 금액이 아닙니다.</li>
+      <li><strong>알림</strong>: 새 거래가 추가되면 가져온 사용자의 해당 가계부 알림에서 확인하고 ‘읽음 처리’합니다. 다른 구성원은 같은 서버·가계부·월에서 화면을 새로고침하면 변경된 거래를 봅니다. 자동 은행 동기화나 실시간 푸시는 없습니다.</li>
+      <li><strong>매달 반복</strong>: 은행에서 해당 기간의 새 파일 받기 → 같은 별칭 선택 → 미리보기 → 확정 → 이력의 추가·중복 수와 은행 원본 합계 확인 순서입니다.</li></ul>
+  </section>
+  <section id="invite"><p class="label">사용자 · 06</p><h2>같은 계좌를 두 사람이 보는 방법</h2>
+    <h3>보내는 사람</h3>
+    <ol><li>상대방도 열 수 있는 <a href="#network">같은 서버 주소</a>로 접속합니다. 상단에서 공유할 가계부를 선택하고 등록된 계좌와 기존 거래를 다시 확인하세요.</li>
+      <li><strong>가계 관리 → 구성원 초대 → 권한</strong>을 고릅니다. 처음엔 ‘조회 전용’을 권장합니다. <strong>초대 링크 만들기</strong>를 누르세요. 링크 하나당 한 명, 생성 후 7일 이내 한 번만 수락할 수 있습니다.</li>
+      <li>운영자가 공유용 키를 설정했다면 <strong>카카오톡으로 초대</strong> → 대화 상대 선택 → 전송 → 수신자가 메시지의 <strong>초대 확인</strong>을 누릅니다. 앱은 친구 목록을 직접 읽거나 메시지를 자동 발송하지 않습니다. 공유 창을 여는 것 자체가 초대 수락은 아닙니다.</li>
+      <li><strong>카카오 미설정·미설치·공유 실패 시:</strong> <strong>링크 복사</strong> 후 카카오톡 1:1 채팅·문자 등으로 전달하세요. 브라우저가 자동 복사를 막으면 표시된 주소를 길게 눌러 복사합니다. 전체 링크가 입장권이므로 단체방이나 게시판에 공개하지 마세요.</li>
+      <li>링크를 잃었거나 잘못 보냈으면 대기 중인 초대의 <strong>취소</strong>를 누른 뒤 새로 발급하세요. 화면을 떠난 뒤 기존 토큰 원문을 다시 조회하는 기능은 없습니다. 이미 참여했다면 소유자가 구성원 목록에서 <strong>제외</strong>합니다. 해당 사용자의 로그인 세션도 종료됩니다.</li></ol>
+    <h3>받는 사람</h3>
+    <ol><li>받은 링크에서 <strong>초대한 사람, 가계부 이름, 조회/편집 권한</strong>을 확인합니다. 의도한 초대가 아니면 ‘지금은 참여하지 않기’를 누릅니다. 화면을 열거나 닫는 것만으로 초대가 사용되지는 않습니다.</li>
+      <li><b>새 사용자:</b> 새 사용자 이름·비밀번호·확인값 입력 → <strong>초대 수락하고 가입</strong>. 일반 회원가입과 달리 해당 공유 장부에서 시작합니다.</li>
+      <li><b>기존 사용자:</b> 이미 로그인 중이면 사용자 이름을 확인하고 <strong>이 계정으로 초대 수락</strong>. 로그아웃 상태라면 <strong>이미 계정이 있나요? 로그인</strong> → 기존 비밀번호 로그인 → 확인 후 수락입니다. 연결된 카카오로 로그인하고 싶으면 앱 첫 화면에서 카카오 로그인한 뒤 <strong>같은 브라우저</strong>로 원래 초대 링크를 다시 엽니다.</li>
+      <li>상단의 현재 가계부가 초대받은 이름인지 확인하고 <strong>거래 내역</strong>에서 같은 월·계좌를 고릅니다. 기존 개인 가계부는 상단 목록에서 다시 선택할 수 있습니다.</li></ol>
+    <div class="table-wrap"><table><caption>현재 가계부에서 가능한 작업</caption><thead><tr><th>역할</th><th>조회</th><th>거래 직접 편집</th><th>XLSX·계좌·초대 관리</th><th>구성원 제외</th></tr></thead><tbody>
+      <tr><th>소유자</th><td>가능</td><td>가능</td><td>가능</td><td>가능</td></tr>
+      <tr><th>관리자</th><td>가능</td><td>편집 권한 시</td><td>가능</td><td>불가</td></tr>
+      <tr><th>거래 편집 구성원</th><td>가능</td><td>가능</td><td>불가</td><td>불가</td></tr>
+      <tr><th>조회 전용 구성원</th><td>가능</td><td>불가</td><td>불가</td><td>불가</td></tr>
+    </tbody></table></div>
+    <p>초대 화면에서 부여할 수 있는 권한은 조회·거래 편집 두 가지입니다. 관리자 승격 UI는 없습니다. 초대받은 사람이 자기 이름으로 빈 가계부를 만들어도 원래 장부의 권한은 바뀌지 않습니다.</p>
+  </section>
+  <section id="install"><p class="label">개발자 · 01</p><h2>새 컴퓨터에 서버 설치하기</h2>
+    <p>프로젝트 폴더와 터미널이 필요합니다. 잠금 파일 기준 Node.js 22.12 이상(지원 중인 LTS 권장)과 Python 3를 설치하세요. 다음 명령은 <code>package.json</code>이 있는 폴더에서 실행합니다. 앱을 켜 두는 컴퓨터가 데이터 서버입니다.</p>
+    <h3>macOS / Linux</h3><pre><code>node --version
+npm ci
+python3 -m venv .venv
+. .venv/bin/activate
+python scripts/ensure-python-deps.py
+npm test
+npm run dev</code></pre>
+    <h3>Windows PowerShell</h3><pre><code>node --version
+npm ci
+py -3 -m venv .venv
+$env:BINKSALAD_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+&amp; $env:BINKSALAD_PYTHON scripts\ensure-python-deps.py
+npm test
+npm run dev</code></pre>
+    <p>서버와 테스트는 <code>BINKSALAD_PYTHON</code> → 프로젝트 <code>.venv</code> → 시스템 명령(Windows <code>python</code>, 그 외 <code>python3</code>) 순으로 인터프리터를 선택합니다. 다른 환경을 쓰려면 의존성이 설치된 Python의 절대 경로를 지정하세요. 개발 모드는 <code>http://localhost:5173</code>입니다. Vite가 <code>/api</code>를 내부 API 포트 4174로 전달하므로 둘을 또 따로 켜지 마세요.</p>
+    <h3>빌드한 앱으로 확인하기</h3><pre><code># 개발 서버를 Ctrl+C로 종료한 뒤
+npm start</code></pre>
+    <p><code>http://localhost:4173</code>에서 화면과 API를 한 서버로 엽니다. <code>/api/health</code>의 <code>ok: true</code>는 API가 기동했다는 뜻이며 카카오나 은행 연결 성공을 뜻하지 않습니다. <code>/guide.html</code>은 로그인 전에도 열립니다. 수정 후 <code>npm run build</code>와 <code>npm run server</code>를 따로 실행해도 됩니다. 정적 <code>dist</code>만 올려서는 로그인·DB·가져오기가 작동하지 않습니다.</p>
+  </section>
+  <section id="kakao"><p class="label">개발자 · 02</p><h2>내가 준비해야 할 카카오 설정</h2>
+    <p><strong>전부 선택 사항입니다.</strong> 아래 값을 하나도 설정하지 않아도 로컬 회원가입·계좌 등록·파일 분석·링크 초대는 작동합니다. 두 연동은 서로 독립입니다.</p>
+    <div class="table-wrap"><table><caption>설정 값을 넣는 위치와 용도</caption><thead><tr><th>서버 환경 변수</th><th>언제 필요한가</th></tr></thead><tbody>
+      <tr><th><code>KAKAO_REST_API_KEY</code></th><td>로그인용 REST API 키. 인가 요청의 공개 식별자(client_id)입니다.</td></tr>
+      <tr><th><code>KAKAO_CLIENT_SECRET</code></th><td>같은 REST 키의 로그인 클라이언트 시크릿. 서버에서만 토큰 교환에 사용합니다.</td></tr>
+      <tr><th><code>KAKAO_REDIRECT_URI</code></th><td>로그인 후 돌아올 이 서버의 전체 콜백 주소. 세 값이 모두 있어야 로그인 버튼이 활성화됩니다.</td></tr>
+      <tr><th><code>KAKAO_JAVASCRIPT_KEY</code></th><td>카카오톡 공유 버튼에만 쓰는 공개 JavaScript 키. 등록한 도메인에서만 사용하도록 제한합니다. REST 키나 시크릿을 넣지 마세요.</td></tr>
+    </tbody></table></div>
+    <h3>A. 로그인 설정</h3><ol>
+      <li><a href="https://developers.kakao.com/console/app" rel="noreferrer">Kakao Developers 앱 관리</a>에서 운영할 앱을 만들거나 선택합니다. 로컬 컴퓨터에서 소유자 초기 설정을 먼저 마치세요.</li>
+      <li><strong>카카오 로그인 → 사용 설정</strong>의 상태를 ON으로 합니다. <strong>앱 → 플랫폼 키 → REST API 키</strong>에서 사용할 키, 그 키의 활성화된 <strong>클라이언트 시크릿</strong>을 확인합니다. Admin 키나 JavaScript 키는 로그인용이 아닙니다.</li>
+      <li>같은 REST 키의 <strong>카카오 로그인 리다이렉트 URI</strong>에 실제 주소를 등록하세요. 개발 PC 예: <code>http://localhost:5173/api/auth/kakao/callback</code>. 운영 예: <code>https://ledger.example.com/api/auth/kakao/callback</code>. 예시 도메인을 그대로 쓰지 말고 <strong>프로토콜·호스트·포트·경로·끝 슬래시</strong>까지 서버 환경 변수와 일치시키세요. 쿠키가 필요하므로 인가를 시작하는 앱 주소도 콜백과 같은 출처여야 합니다.</li>
+      <li>인증에는 앱별 회원번호를 사용합니다. 닉네임이 필요하면 콘솔 <strong>동의항목</strong>에서 닉네임을 설정하고 목적을 안내하세요. 닉네임이 없어도 동작하며 이메일·친구 목록·금융 정보 권한은 필요 없습니다.</li></ol>
+    <h3>B. 카카오톡 공유 설정 (로그인 없이도 가능)</h3><ol>
+      <li>같은 앱의 <strong>플랫폼 키 → JavaScript 키 → JavaScript SDK 도메인</strong>에 공유 버튼을 누를 웹 출처(예: <code>https://ledger.example.com</code>)를 등록합니다. 도메인 값에는 <code>/?invite=…</code>를 넣지 않습니다.</li>
+      <li><strong>제품 링크 관리 → 웹 도메인</strong>에도 초대 메시지에서 열릴 웹 도메인을 등록합니다. PC·모바일 모두 같은 서버의 일회용 링크로 이동합니다. 공유 버튼은 공식 SDK의 텍스트 기본 템플릿을 사용하므로 별도 사용자 정의 템플릿 ID나 친구 메시지 전송 권한은 필요 없습니다.</li>
+      <li>JavaScript 키만 서버 변수에 넣으면 새 초대장에 카카오톡 버튼이 표시됩니다. 버튼에는 거래·은행 파일·잔액을 싣지 않습니다. <strong>초대 링크 자체</strong>는 카카오와 수신자에게 전달됩니다.</li></ol>
+    <h3>C. 서버에 적용하고 확인</h3>
+    <p>아래는 <b>자리표시자</b>입니다. 실제 값은 본인 서버의 환경 설정 또는 비밀 관리 도구에만 넣습니다. 소스·문서·스크린샷·채팅에 붙여넣지 마세요. 프런트용 <code>VITE_</code> 변수로 시크릿을 배포하지 마세요. 이 앱 서버는 프로젝트의 <code>.env</code>를 자동으로 읽지 않습니다.</p>
+    <pre><code># macOS / Linux: 필요한 기능의 줄만 설정
+export KAKAO_REST_API_KEY='REST_KEY'
+export KAKAO_CLIENT_SECRET='LOGIN_SECRET'
+export KAKAO_REDIRECT_URI='https://ledger.example.com/api/auth/kakao/callback'
+export KAKAO_JAVASCRIPT_KEY='JS_KEY'
+npm start</code></pre>
+    <pre><code># Windows PowerShell: 같은 창에서 실행
+$env:KAKAO_REST_API_KEY = "REST_KEY"
+$env:KAKAO_CLIENT_SECRET = "LOGIN_SECRET"
+$env:KAKAO_REDIRECT_URI = "https://ledger.example.com/api/auth/kakao/callback"
+$env:KAKAO_JAVASCRIPT_KEY = "JS_KEY"
+npm start</code></pre>
+    <ol><li>주소를 실제 배포/개발 주소로 바꾼 뒤 서버를 재시작합니다. 개발 모드라면 마지막 명령을 <code>npm run dev</code>로 바꾸세요. ‘설정 필요’가 사라졌다는 것은 <b>변수가 존재</b>한다는 뜻이지 키의 유효성까지 검증했다는 뜻이 아닙니다.</li>
+      <li><strong>로컬 로그인 → 설정 → 카카오 계정 연결 → 카카오 동의 → 같은 앱 복귀</strong>. 연결된 상태를 확인한 뒤 <strong>로그아웃 → 카카오 계정으로 로그인</strong>하여 원래 장부가 열리는지 확인합니다. 취소·실패해도 기존 비밀번호로 로그인할 수 있습니다.</li>
+      <li>별도 기기로 새 초대장을 실제 전송하고 ‘초대 확인’ → 수락 → 같은 거래 확인까지 진행하세요. SDK가 차단되거나 팝업이 열리지 않으면 복사 경로를 사용합니다. 배포 도메인을 바꾸면 로그인 URI와 공유 도메인 두 곳을 각각 갱신합니다.</li>
+      <li><strong>설정 → 연결 해제</strong>는 이 앱 DB의 카카오 ID 연결만 지웁니다. 카카오 계정 자체나 제공자 측 동의 철회는 별도입니다. 이후에는 로컬 비밀번호로 로그인하세요.</li></ol>
+    <p>공식 문서: <a href="https://developers.kakao.com/docs/ko/kakaologin/prerequisite" rel="noreferrer">로그인 설정</a> · <a href="https://developers.kakao.com/docs/ko/kakaologin/rest-api" rel="noreferrer">OAuth REST API</a> · <a href="https://developers.kakao.com/docs/ko/kakaotalk-share/js-link" rel="noreferrer">카카오톡 공유</a> · <a href="https://developers.kakao.com/docs/ko/app-setting/app" rel="noreferrer">플랫폼 키와 제품 링크</a>. 은행 데이터 연동은 별도 금융 계약·동의와 API 검증이 필요한 영역입니다(<a href="https://openapi.kftc.or.kr/" rel="noreferrer">금융결제원 개발자사이트</a>). 이 앱에는 승인받아 검증된 카카오뱅크 자동조회 경로가 없습니다.</p>
+  </section>
+  <section id="network"><p class="label">운영자 · 01</p><h2>상대방이 열 수 있는 주소 준비</h2>
+    <dl><dt>내 컴퓨터에서만</dt><dd><code>localhost</code>는 주소를 여는 기기 자신입니다. 노트북에서 만든 localhost 초대 링크를 휴대폰에 보내도 노트북이 열리지 않습니다.</dd>
+      <dt>같은 신뢰할 수 있는 Wi-Fi</dt><dd>Windows는 <code>start-internal.bat</code>을 사용합니다. macOS/Linux는 프로젝트 가상환경에서 <code>BINKSALAD_NETWORK_ONLY=1 BINKSALAD_HOST=0.0.0.0 npm start</code>로 실행할 수 있습니다. 소유자가 호스트에서 초기 설정한 후 양쪽 모두 <code>http://서버의-사설IPv4:4173</code>으로 접속해 초대를 만드세요. 방화벽은 사설 네트워크에만 허용합니다. LAN HTTP는 전송 구간을 암호화하지 않으므로 민감한 실데이터는 HTTPS를 사용하세요.</dd>
+      <dt>다른 네트워크 · 단기 시연</dt><dd>먼저 소유자를 초기화한 후 내부 서버를 종료합니다. <code>cloudflared</code> 설치 후 <code>npm run external</code> 또는 Windows <code>start-external.bat</code>을 실행하고 출력된 임시 HTTPS 주소로 앱을 다시 엽니다. 종료하면 주소도 종료됩니다. 그 상태에서는 이전 링크도 열 수 없습니다. 테스트 데이터로만 시연하고 Vite를 인터넷에 노출하지 마세요.</dd>
+      <dt>지속 운영·실제 카카오 검증</dt><dd>고정 HTTPS 도메인과 TLS 프록시를 준비합니다. 화면과 <code>/api/*</code> 모두 같은 출처에서 로컬 통합 서버로 전달하고 백엔드를 직접 공개하지 마세요. 신뢰하는 로컬 프록시에서 HTTPS 전달 헤더를 설정해 Secure 쿠키가 사용되는지 확인합니다. 인터넷 공개 시 초기화 이후 일반 회원가입도 열려 있다는 점을 고려하세요. 운영자가 접근 범위·개인정보 처리·백업 정책을 정한 후 공개합니다.</dd></dl>
+  </section>
+  <section id="operations"><p class="label">운영자 · 02</p><h2>백업과 출시 전 점검표</h2>
+    <p>서버를 정상 종료한 뒤 <code>data/</code>의 SQLite 파일과 관련 파일을 일관된 상태로 백업하세요. 거래 DB 자체는 암호화되지 않습니다. 별도로 <code>.secrets/credentials.key</code>를 접근 제한된 위치에 백업하세요. 키는 파일 암호 저장이 필요할 때 생성됩니다. 환경 변수 <code>BINKSALAD_DATA_DIR</code>, <code>BINKSALAD_CREDENTIAL_KEY_FILE</code> 또는 별도 관리 키 <code>BINKSALAD_CREDENTIAL_KEY</code>를 사용한다면 실제 위치/키를 기준으로 백업합니다. 은행 원본 파일은 별도 보관하며 앱이 원본 보관소 역할을 하지 않습니다.</p>
+    <p>복원은 <b>다른 테스트 경로에서</b> 일치하는 DB와 키를 지정한 뒤 기존 계정 로그인 → 거래 수·월합계 대조 → 저장 암호로 테스트 파일 미리보기 순서로 확인합니다. 운영 DB를 초기화하거나 키를 바꿔서 문제를 해결하려 하지 마세요. 키를 잃어버리면 저장된 파일 암호는 복원할 수 없고, 설정에서 지운 뒤 원래 암호를 다시 입력해야 합니다.</p>
+    <ol><li><strong>자동:</strong> 가상환경의 Python이 적용된 상태에서 <code>npm test</code> → <code>npm run build</code>. API 테스트는 임시 DB와 가상 거래 XLSX를 사용합니다. 사용자 DB·원본 거래를 테스트 자료로 쓰지 마세요.</li>
+      <li><strong>카카오 변수 없이:</strong> 서로 다른 브라우저 프로필 A/B를 사용합니다. A로 소유자 설정 → B로 일반 가입 → 빈 개인 장부 확인. A가 빈 공용 장부와 별칭을 만든 뒤 연습 파일을 두 번 넣어 합계가 한 번만 늘어나는지 확인합니다.</li>
+      <li><strong>공유 격리:</strong> A가 조회 초대를 발급 → B가 링크로 수락 → 같은 장부·월에서 같은 거래 확인 → B의 개인 장부에는 공유 거래가 없는지 확인. B에게 수정·업로드가 없어야 합니다. 같은 링크 재사용은 실패해야 합니다.</li>
+      <li><strong>실계정에서만 가능한 검사:</strong> 운영 앱 키로 로그인 연결·콜백과 실제 톡방 수신, 휴대폰에서 수락을 확인합니다. 실제 은행 발급 서식·암호와 기존 분석표의 수식 일치는 익명화한 참조 파일을 별도로 준비한 뒤 대조해야 합니다. 테스트 통과가 이 검사를 대신하지 않습니다.</li></ol>
+  </section>
+  <section id="trouble"><p class="label">도움말</p><h2>어디에서 막혔나요?</h2>
+    <dl><dt>API 대신 웹 페이지가 반환됩니다 / 빈 화면입니다.</dt><dd>개발은 5173에서 <code>npm run dev</code>, 배포 빌드는 4173에서 <code>npm start</code>입니다. HTML 파일만 열거나 정적 웹 서버만 실행하면 가계부는 동작하지 않습니다.</dd>
+      <dt>Python 또는 엑셀 처리 프로그램을 찾지 못합니다.</dt><dd>서버를 띄울 터미널에서 <code>python -c "import openpyxl, msoffcrypto"</code>가 성공하는지 확인합니다. 실패하면 <a href="#install">같은 가상환경에 의존성을 설치</a>하고 그 Python을 <code>BINKSALAD_PYTHON</code>으로 지정해 다시 실행하세요.</dd>
+      <dt>거래 내역 열을 찾지 못합니다 / 파일이 너무 큽니다.</dt><dd>원본 XLSX인지, 첫 30행 안에 필요한 열 조합이 있는지 확인하세요. 확장자 이름만 바꾸면 안 됩니다. 10 MiB를 넘으면 은행에서 기간을 나눠 발급받습니다. 파일 암호 오류는 은행의 발급 안내를 확인하고 다시 입력합니다.</dd>
+      <dt>업로드 뒤 합계가 0이거나 건수가 예상과 다릅니다.</dt><dd>확정까지 했는지, 올바른 가계부·별칭·조회 월인지, 거래 필터와 중복·오류 건수를 확인하세요. 잘못된 별칭에 가져왔으면 다시 올리기 전에 거래 내역에서 잘못 저장한 행을 확인하세요. 파일 전체 일괄 되돌리기 기능은 없습니다.</dd>
+      <dt>카카오 로그인 버튼이 없습니다 / KOE006입니다.</dt><dd>먼저 로컬 초기 설정을 끝내세요. 세 개의 로그인 변수가 함께 전달됐는지, 서버가 재시작됐는지 확인합니다. KOE006은 등록 URI와 요청 주소를 대조하세요. ‘연결된 계정을 찾을 수 없음’이면 비밀번호로 로그인해 설정에서 연결합니다. 인증 요청은 약 10분간만 유효하며 시작한 브라우저에서 완료해야 합니다.</dd>
+      <dt>톡 공유가 되지 않거나 초대가 다른 기기에서 열리지 않습니다.</dt><dd>JS 키와 SDK 도메인·제품 링크 도메인, 팝업 허용, 수신 기기의 네트워크를 확인하세요. 임시 터널 종료·localhost 링크인지 확인하고 접근 가능한 주소에서 다시 초대하세요. ‘만료/이미 사용’이면 새 링크가 필요합니다. 카카오 계정 없이도 복사 경로를 쓸 수 있습니다.</dd>
+      <dt>가입은 되지만 원하는 거래가 안 보입니다.</dt><dd>일반 가입은 내 개인 가계부를 만듭니다. 받은 링크에서 <strong>수락</strong>한 뒤 상단에서 공용 장부를 선택하세요. 이미 구성원인 경우 링크를 재사용할 필요가 없습니다. 세션 만료·구성원 제외 후에는 다시 로그인해야 합니다.</dd>
+    </dl>
+  </section>
+</main>
+<footer>빙크샐러드는 뱅크샐러드·카카오뱅크의 공식 서비스가 아닌 독립 패러디 가계부입니다. <a href="#top">맨 위로 ↑</a></footer>
+<script>
+  if (location.protocol === 'file:') {
+    const tour = document.getElementById('open-tour');
+    tour.href = '#install';
+    tour.textContent = '튜토리얼을 보려면 앱 실행하기 →';
+    document.querySelector('header .brand').href = '#top';
+  }
+</script>
+</body>
+</html>

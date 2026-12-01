@@ -14,6 +14,7 @@ import { dashboardForMonth } from './analysis.js';
 import { databasePath, dataDirectory, db, seedCategories } from './db.js';
 import { createKakaoAuthorizationUrl, fetchKakaoProfile, getKakaoConfig } from './kakao.js';
 import { getPrivateIPv4Networks, isLocalNetworkAddress } from './network.js';
+import { statementPython } from './python.js';
 import {
   clearSessionCookie,
   createSession,
@@ -54,7 +55,8 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '100kb' }));
 app.use((request, response, next) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
-  response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  response.setHeader('Referrer-Policy', 'strict-origin');
+  if (request.path.startsWith('/api/')) response.setHeader('Cache-Control', 'no-store');
   response.setHeader('X-Frame-Options', 'DENY');
   next();
 });
@@ -73,6 +75,18 @@ function isInitialized() {
   return db.prepare('SELECT 1 FROM users LIMIT 1').get() !== undefined;
 }
 
+function insertHousehold(userId, name, type, createdAt) {
+  const id = randomUUID();
+  db.prepare(`
+    INSERT INTO households (id, name, household_type, owner_id, created_at) VALUES (?, ?, ?, ?, ?)
+  `).run(id, name, type, userId, createdAt);
+  db.prepare(`
+    INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)
+  `).run(id, userId, createdAt);
+  seedCategories(id);
+  return id;
+}
+
 function createPersonalAccount(username, password, requireEmptyDatabase = false) {
   return db.transaction(() => {
     if (requireEmptyDatabase && isInitialized()) {
@@ -82,15 +96,7 @@ function createPersonalAccount(username, password, requireEmptyDatabase = false)
     const userId = Number(db.prepare(`
       INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)
     `).run(username, hashPassword(password), createdAt).lastInsertRowid);
-    const householdId = randomUUID();
-    db.prepare(`
-      INSERT INTO households (id, name, household_type, owner_id, created_at)
-      VALUES (?, ?, 'personal', ?, ?)
-    `).run(householdId, '개인 가계부', userId, createdAt);
-    db.prepare(`
-      INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)
-    `).run(householdId, userId, createdAt);
-    seedCategories(householdId);
+    insertHousehold(userId, '개인 가계부', 'personal', createdAt);
     return userId;
   })();
 }
@@ -210,39 +216,23 @@ function requireCsrf(request, response, next) {
 }
 
 function requireHouseholdEdit(request, response, next) {
-  const householdId = getHouseholdId(request.session.userId);
-  const member = db.prepare(`
-    SELECT permission FROM household_members WHERE household_id = ? AND user_id = ?
-  `).get(householdId, request.session.userId);
-  if (!member) return response.status(403).json({ error: '가계부에 접근할 권한이 없습니다.' });
-  if (member.permission !== 'edit') {
+  if (request.membership.permission !== 'edit') {
     return response.status(403).json({ error: '이 가계부는 조회 전용 권한입니다.' });
   }
-  request.householdId = householdId;
   next();
 }
 
 function requireHouseholdManager(request, response, next) {
-  const householdId = getHouseholdId(request.session.userId);
-  const member = db.prepare(`
-    SELECT role FROM household_members WHERE household_id = ? AND user_id = ?
-  `).get(householdId, request.session.userId);
-  if (!member || !['owner', 'administrator'].includes(member.role)) {
-    return response.status(403).json({ error: '가계부 소유자만 구성원을 관리할 수 있습니다.' });
+  if (!['owner', 'administrator'].includes(request.membership.role)) {
+    return response.status(403).json({ error: '가계부 소유자 또는 관리자 권한이 필요합니다.' });
   }
-  request.householdId = householdId;
   next();
 }
 
 function requireHouseholdOwner(request, response, next) {
-  const householdId = getHouseholdId(request.session.userId);
-  const member = db.prepare(`
-    SELECT role FROM household_members WHERE household_id = ? AND user_id = ?
-  `).get(householdId, request.session.userId);
-  if (!member || member.role !== 'owner') {
+  if (request.membership.role !== 'owner') {
     return response.status(403).json({ error: '가계부 소유자만 이 작업을 할 수 있습니다.' });
   }
-  request.householdId = householdId;
   next();
 }
 
@@ -285,13 +275,13 @@ function recordLoginFailure(key) {
   loginAttempts.set(key, next);
 }
 
-function getHouseholdId(userId) {
-  const household = db.prepare(`
-    SELECT h.id
+function listHouseholds(userId) {
+  return db.prepare(`
+    SELECT h.id, h.name, h.household_type AS type, m.role, m.permission, u.username AS ownerName
     FROM households h JOIN household_members m ON m.household_id = h.id
-    WHERE m.user_id = ? ORDER BY h.created_at LIMIT 1
-  `).get(userId);
-  return household?.id || null;
+    JOIN users u ON u.id = h.owner_id
+    WHERE m.user_id = ? ORDER BY m.joined_at, h.id
+  `).all(userId);
 }
 
 function findInvitation(token) {
@@ -372,7 +362,7 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024, files: 1 },
   fileFilter: (request, file, callback) => {
     if (path.extname(file.originalname).toLowerCase() !== '.xlsx') {
-      return callback(new Error('엑셀 .xlsx 파일만 업로드할 수 있습니다.'));
+      return callback(Object.assign(new Error('엑셀 .xlsx 파일만 업로드할 수 있습니다.'), { statusCode: 400 }));
     }
     callback(null, true);
   }
@@ -380,8 +370,7 @@ const upload = multer({
 
 function parseWorkbook(filePath, password) {
   return new Promise((resolve, reject) => {
-    const python = process.env.BINKSALAD_PYTHON || 'python';
-    const child = spawn(python, [path.join(serverDirectory, 'parse-kakaobank.py'), filePath], {
+    const child = spawn(statementPython, [path.join(serverDirectory, 'parse-kakaobank.py'), filePath], {
       windowsHide: true,
       env: { ...process.env, PYTHONUTF8: '1' },
       stdio: ['pipe', 'pipe', 'ignore']
@@ -695,68 +684,71 @@ app.post('/api/invitations/accept', requireAuth, requireCsrf, (request, response
   const invitation = activeInvitation(token);
   if (!invitation) return response.status(410).json({ error: '초대 링크가 만료되었거나 올바르지 않습니다.' });
 
-  const existingMembership = db.prepare(`
-    SELECT household_id AS householdId FROM household_members WHERE user_id = ? LIMIT 1
-  `).get(request.session.userId);
-  if (existingMembership) {
-    const message = existingMembership.householdId === invitation.householdId
-      ? '이미 이 가계부의 구성원입니다.'
-      : '현재 계정은 다른 가계부에 가입되어 있습니다. 초대를 수락하려면 새 계정을 사용해 주세요.';
-    return response.status(409).json({ error: message });
+  if (db.prepare('SELECT 1 FROM household_members WHERE user_id = ? AND household_id = ?')
+    .get(request.session.userId, invitation.householdId)) {
+    return response.status(409).json({ error: '이미 이 가계부의 구성원입니다.' });
   }
 
   const joinedAt = now();
   db.transaction(() => {
+    const accepted = db.prepare(`
+      UPDATE household_invitations
+      SET status = 'accepted', accepted_by = ?, accepted_at = ?
+      WHERE id = ? AND status = 'pending' AND expires_at > ?
+    `).run(request.session.userId, joinedAt, invitation.id, joinedAt);
+    if (!accepted.changes) throw inviteFailure('초대 링크가 만료되었거나 이미 사용되었습니다.', 410);
     db.prepare(`
       INSERT INTO household_members (household_id, user_id, role, permission, joined_at)
       VALUES (?, ?, 'member', ?, ?)
     `).run(invitation.householdId, request.session.userId, invitation.permission, joinedAt);
-    db.prepare(`
-      UPDATE household_invitations
-      SET status = 'accepted', accepted_by = ?, accepted_at = ?
-      WHERE id = ? AND status = 'pending'
-    `).run(request.session.userId, joinedAt, invitation.id);
   })();
   response.json({ household: { id: invitation.householdId, name: invitation.householdName } });
 });
 
-app.use('/api', (request, response, next) => {
-  if (request.path.startsWith('/auth/')) return next();
-  requireAuth(request, response, next);
-});
+app.use('/api', requireAuth);
 app.use('/api', (request, response, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
   requireCsrf(request, response, next);
 });
 
-app.get('/api/household', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
-  if (!householdId) return response.status(404).json({ error: '가계부를 찾을 수 없습니다.' });
-  const household = db.prepare(`
-    SELECT h.id, h.name, h.household_type AS type, m.role, m.permission
-    FROM households h JOIN household_members m ON m.household_id = h.id
-    WHERE h.id = ? AND m.user_id = ?
-  `).get(householdId, request.session.userId);
-  response.json(household);
+app.get('/api/households', (request, response) => {
+  response.json(listHouseholds(request.session.userId));
 });
 
+app.post('/api/households', (request, response) => {
+  const name = String(request.body?.name || '').trim();
+  if (!name || name.length > 50) return response.status(400).json({ error: '가계부 이름을 1~50자로 입력해 주세요.' });
+  const id = db.transaction(insertHousehold)(request.session.userId, name, 'shared', now());
+  response.status(201).json({ id, name });
+});
+
+app.use('/api', (request, response, next) => {
+  const memberships = listHouseholds(request.session.userId);
+  const selected = request.get('X-Household-Id');
+  const membership = selected === undefined ? memberships[0] : memberships.find(item => item.id === selected);
+  if (!membership) return response.status(403).json({ error: '이 가계부에 접근할 권한이 없습니다.' });
+  request.membership = membership;
+  request.householdId = membership.id;
+  next();
+});
+
+app.get('/api/household', (request, response) => response.json(request.membership));
+
 app.get('/api/household/members', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
-  if (!householdId) return response.status(404).json({ error: '가계부를 찾을 수 없습니다.' });
   response.json(db.prepare(`
     SELECT u.id, u.username, m.role, m.permission, m.joined_at AS joinedAt
     FROM household_members m JOIN users u ON u.id = m.user_id
     WHERE m.household_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, m.joined_at
-  `).all(householdId));
+  `).all(request.householdId));
 });
 
 app.get('/api/household/invitations', requireHouseholdManager, (request, response) => {
   response.json(db.prepare(`
     SELECT id, permission, status, expires_at AS expiresAt, created_at AS createdAt
     FROM household_invitations
-    WHERE household_id = ? AND status = 'pending'
+    WHERE household_id = ? AND status = 'pending' AND expires_at > ?
     ORDER BY created_at DESC
-  `).all(request.householdId));
+  `).all(request.householdId, now()));
 });
 
 app.post('/api/household/invitations', requireHouseholdManager, (request, response) => {
@@ -786,7 +778,8 @@ app.post('/api/household/invitations', requireHouseholdManager, (request, respon
     id: invitationId,
     permission,
     expiresAt,
-    inviteUrl: `/?invite=${encodeURIComponent(token)}`
+    inviteUrl: `/?invite=${encodeURIComponent(token)}`,
+    kakaoJavaScriptKey: process.env.KAKAO_JAVASCRIPT_KEY?.trim() || null
   });
 });
 
@@ -814,13 +807,11 @@ app.delete('/api/household/members/:userId', requireHouseholdOwner, (request, re
 });
 
 app.get('/api/accounts', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
-  if (!householdId) return response.status(404).json({ error: '가계부를 찾을 수 없습니다.' });
   response.json(db.prepare(`
     SELECT id, bank_name AS bankName, name,
       account_number_suffix AS accountNumberSuffix, created_at AS createdAt
     FROM household_accounts WHERE household_id = ? ORDER BY created_at
-  `).all(householdId));
+  `).all(request.householdId));
 });
 
 app.post('/api/accounts', requireHouseholdManager, (request, response) => {
@@ -860,11 +851,10 @@ app.delete('/api/accounts/:id', requireHouseholdManager, (request, response) => 
 });
 
 app.get('/api/categories', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
   response.json(db.prepare(`
     SELECT id, name, category_type AS type
     FROM categories WHERE household_id = ? ORDER BY category_type, name
-  `).all(householdId));
+  `).all(request.householdId));
 });
 
 app.get('/api/dashboard', (request, response) => {
@@ -872,11 +862,11 @@ app.get('/api/dashboard', (request, response) => {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return response.status(400).json({ error: '월은 YYYY-MM 형식이어야 합니다.' });
   }
-  response.json(dashboardForMonth(db, getHouseholdId(request.session.userId), month));
+  response.json(dashboardForMonth(db, request.householdId, month));
 });
 
 app.get('/api/transactions', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   const limit = Math.min(Math.max(Number(request.query.limit) || 100, 1), 500);
   const offset = Math.max(Number(request.query.offset) || 0, 0);
   const filters = ['t.household_id = ?'];
@@ -925,7 +915,7 @@ app.get('/api/transactions', (request, response) => {
 });
 
 app.post('/api/transactions', requireHouseholdEdit, (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   const transactionDate = String(request.body.transactionDate || '');
   const description = String(request.body.description || '').trim();
   const amount = Number(request.body.amount);
@@ -970,7 +960,7 @@ app.post('/api/transactions', requireHouseholdEdit, (request, response) => {
 });
 
 app.patch('/api/transactions/:id', requireHouseholdEdit, (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   const existing = db.prepare(`
     SELECT t.*, c.name AS category FROM transactions t
     LEFT JOIN categories c ON c.id = t.category_id
@@ -1011,7 +1001,7 @@ app.patch('/api/transactions/:id', requireHouseholdEdit, (request, response) => 
 });
 
 app.delete('/api/transactions/:id', requireHouseholdEdit, (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   const existing = db.prepare(`
     SELECT id, description, amount, category_id FROM transactions
     WHERE id = ? AND household_id = ?
@@ -1030,7 +1020,7 @@ app.delete('/api/transactions/:id', requireHouseholdEdit, (request, response) =>
 });
 
 app.get('/api/transactions/:id/audit', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   response.json(db.prepare(`
     SELECT action, previous_values AS previousValues, new_values AS newValues, created_at AS createdAt
     FROM transaction_audit_logs
@@ -1039,10 +1029,10 @@ app.get('/api/transactions/:id/audit', (request, response) => {
   `).all(householdId, request.params.id));
 });
 
-app.post('/api/import/preview', requireHouseholdEdit, upload.single('file'), async (request, response, next) => {
+app.post('/api/import/preview', requireHouseholdManager, upload.single('file'), async (request, response, next) => {
   if (!request.file) return response.status(400).json({ error: '가져올 .xlsx 파일을 선택해 주세요.' });
   expirePreviews();
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   const accountId = String(request.body.accountId || '');
   const account = db.prepare(`
     SELECT id, name FROM household_accounts WHERE id = ? AND household_id = ?
@@ -1141,17 +1131,21 @@ app.post('/api/import/preview', requireHouseholdEdit, upload.single('file'), asy
   }
 });
 
-app.post('/api/import/confirm', requireHouseholdEdit, (request, response) => {
+app.post('/api/import/confirm', requireHouseholdManager, (request, response) => {
   expirePreviews();
   const { previewId, edits = [] } = request.body;
   const preview = previews.get(String(previewId || ''));
   if (!preview || preview.userId !== request.session.userId) {
     return response.status(404).json({ error: '가져오기 미리보기가 만료되었습니다. 파일을 다시 선택해 주세요.' });
   }
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   if (preview.householdId !== householdId) {
     previews.delete(previewId);
     return response.status(403).json({ error: '이 가계부의 가져오기 권한이 없습니다.' });
+  }
+  if (!db.prepare('SELECT 1 FROM household_accounts WHERE id = ? AND household_id = ?').get(preview.accountId, householdId)) {
+    previews.delete(previewId);
+    return response.status(409).json({ error: '미리보기의 계좌가 삭제되었습니다. 계좌를 다시 선택해 주세요.' });
   }
 
   const editMap = new Map();
@@ -1261,7 +1255,7 @@ app.post('/api/import/confirm', requireHouseholdEdit, (request, response) => {
 });
 
 app.get('/api/imports', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   response.json(db.prepare(`
     SELECT i.id, i.file_name AS fileName, i.import_date AS importedAt,
       i.account_id AS accountId, a.name AS accountName,
@@ -1274,7 +1268,7 @@ app.get('/api/imports', (request, response) => {
 });
 
 app.get('/api/credentials', (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   const stored = db.prepare(`
     SELECT updated_at AS updatedAt FROM saved_credentials
     WHERE household_id = ? AND credential_owner_id = ? AND credential_type = 'kakaobank-xlsx'
@@ -1283,7 +1277,7 @@ app.get('/api/credentials', (request, response) => {
 });
 
 app.delete('/api/credentials', requireHouseholdEdit, (request, response) => {
-  const householdId = getHouseholdId(request.session.userId);
+  const { householdId } = request;
   db.prepare(`
     DELETE FROM saved_credentials
     WHERE household_id = ? AND credential_owner_id = ? AND credential_type = 'kakaobank-xlsx'
@@ -1295,22 +1289,23 @@ app.get('/api/notifications', (request, response) => {
   response.json(db.prepare(`
     SELECT id, notification_type AS type, title, message,
       is_read AS isRead, created_at AS createdAt
-    FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 100
-  `).all(request.session.userId));
+    FROM notifications WHERE user_id = ? AND household_id = ? ORDER BY created_at DESC LIMIT 100
+  `).all(request.session.userId, request.householdId));
 });
 
 app.patch('/api/notifications/:id/read', (request, response) => {
-  db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?')
-    .run(request.params.id, request.session.userId);
+  db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ? AND household_id = ?')
+    .run(request.params.id, request.session.userId, request.householdId);
   response.status(204).end();
 });
 
 app.use('/api', (request, response) => response.status(404).json({ error: 'API를 찾을 수 없습니다.' }));
 
-app.use(express.static(path.join(projectDirectory, 'dist'), { index: false, fallthrough: true }));
+const distDirectory = path.join(projectDirectory, 'dist');
+app.use(express.static(distDirectory, { index: false, fallthrough: true }));
 app.get(/.*/, (request, response, next) => {
   if (!request.accepts('html')) return next();
-  response.sendFile(path.join(projectDirectory, 'dist', 'index.html'), error => {
+  response.sendFile('index.html', { root: distDirectory }, error => {
     if (error) next(error);
   });
 });

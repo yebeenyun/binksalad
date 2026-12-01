@@ -9,6 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createKakaoAuthorizationUrl, fetchKakaoProfile, getKakaoConfig } from '../server/kakao.js';
 import { getPrivateIPv4Networks, isLocalNetworkAddress } from '../server/network.js';
+import { statementPython } from '../server/python.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -95,6 +96,7 @@ test('Kakao account linking is authenticated, CSRF-protected, and server-configu
       BINKSALAD_CREDENTIAL_KEY_FILE: path.join(temporaryDirectory, 'credentials.key'),
       KAKAO_REST_API_KEY: 'test-rest-api-key',
       KAKAO_CLIENT_SECRET: 'test-client-secret',
+      KAKAO_JAVASCRIPT_KEY: 'test-public-share-key',
       KAKAO_REDIRECT_URI: `http://127.0.0.1:${port}/api/auth/kakao/callback`
     },
     stdio: ['ignore', 'pipe', 'pipe']
@@ -171,6 +173,16 @@ test('Kakao account linking is authenticated, CSRF-protected, and server-configu
   );
   assert.equal(invalidCallback.status, 303);
   assert.equal(invalidCallback.headers.get('location'), '/?kakao=invalid-state');
+
+  const invitation = await fetch(`${origin}/api/household/invitations`, {
+    method: 'POST',
+    headers: { cookie: sessionCookie, 'X-CSRF-Token': setupResult.csrfToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ permission: 'view' })
+  });
+  const share = await invitation.json();
+  assert.equal(share.kakaoJavaScriptKey, 'test-public-share-key');
+  assert.match(share.inviteUrl, /^\/\?invite=[\w-]{43}$/);
+  assert.equal(JSON.stringify(share).includes('test-client-secret'), false);
 });
 
 function createWorkbook(filePath, {
@@ -190,7 +202,7 @@ function createWorkbook(filePath, {
     `s.append(["${expenseDate}", "\\ucd9c\\uae08", ${expenseAmount}, ${expenseBalance}, "\\uc77c\\ubc18\\uc774\\uccb4", "\\ub3d9\\ub124\\uc2dd\\ub2f9", "\\uc2dd\\ube44"])`,
     'w.save(sys.argv[1])'
   ].join('\n');
-  execFileSync('python', ['-c', script, filePath], { cwd: root });
+  execFileSync(statementPython, ['-c', script, filePath], { cwd: root });
 }
 
 function createInvalidWorkbook(filePath) {
@@ -201,7 +213,7 @@ function createInvalidWorkbook(filePath) {
     'w.active.append(["not a transaction column", "value"])',
     'w.save(sys.argv[1])'
   ].join('\n');
-  execFileSync('python', ['-c', script, filePath], { cwd: root });
+  execFileSync(statementPython, ['-c', script, filePath], { cwd: root });
 }
 
 test('authenticated user can import, deduplicate, edit, and analyze real transactions', { timeout: 60000 }, async t => {
@@ -224,7 +236,9 @@ test('authenticated user can import, deduplicate, edit, and analyze real transac
     env: {
       ...process.env,
       BINKSALAD_DATA_DIR: path.join(temporaryDirectory, 'data'),
-      BINKSALAD_CREDENTIAL_KEY_FILE: path.join(temporaryDirectory, 'credentials.key')
+      BINKSALAD_CREDENTIAL_KEY_FILE: path.join(temporaryDirectory, 'credentials.key'),
+      BINKSALAD_CREDENTIAL_KEY: '',
+      KAKAO_REST_API_KEY: '', KAKAO_CLIENT_SECRET: '', KAKAO_REDIRECT_URI: '', KAKAO_JAVASCRIPT_KEY: ''
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -342,12 +356,20 @@ test('authenticated user can import, deduplicate, edit, and analyze real transac
 
   const workbookPath = path.join(temporaryDirectory, 'statement.xlsx');
   createWorkbook(workbookPath);
-  const workbook = readFileSync(workbookPath);
+  const encryptedPath = path.join(temporaryDirectory, 'encrypted.xlsx');
+  const filePassword = 'synthetic-workbook-only';
+  execFileSync(statementPython, ['-m', 'msoffcrypto', '-e', '-p', filePassword, workbookPath, encryptedPath]);
+  const workbook = readFileSync(encryptedPath);
   const form = new FormData();
   form.set('file', new Blob([workbook], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'statement.xlsx');
   form.set('rememberPassword', 'true');
-  form.set('password', 'not-used-for-this-unencrypted-test');
   form.set('accountId', accountId);
+  form.set('password', 'wrong-test-password');
+  const wrongPassword = await request('/api/import/preview', { method: 'POST', body: form });
+  assert.equal(wrongPassword.response.status, 422);
+  assert.match(wrongPassword.result.error, /비밀번호/);
+  assert.equal((await request('/api/credentials')).result.saved, false);
+  form.set('password', filePassword);
 
   const previewResult = await request('/api/import/preview', { method: 'POST', body: form });
   assert.equal(previewResult.response.status, 200, JSON.stringify(previewResult.result));
@@ -386,6 +408,7 @@ test('authenticated user can import, deduplicate, edit, and analyze real transac
   duplicateForm.set('accountId', accountId);
   const duplicatePreview = await request('/api/import/preview', { method: 'POST', body: duplicateForm });
   assert.deepEqual(duplicatePreview.result.counts, { parsed: 2, duplicates: 2, invalid: 0 });
+  assert.equal(duplicatePreview.result.usedSavedPassword, true);
 
   const secondAccount = await request('/api/accounts', {
     method: 'POST',
@@ -454,7 +477,7 @@ test('authenticated user can import, deduplicate, edit, and analyze real transac
   const credentialStatus = await request('/api/credentials');
   assert.equal(credentialStatus.result.saved, true);
   const imports = await request('/api/imports');
-  assert.equal(imports.result.length, 3);
+  assert.equal(imports.result.length, 4);
   assert.equal(imports.result.every(item => item.accountName === '공용 생활비'), true);
   assert.equal(imports.result.some(item => item.status === 'failed' && item.fileName === 'invalid.xlsx'), true);
   assert.equal(imports.result.some(item => item.duplicateCount === 2), true);
@@ -487,6 +510,7 @@ test('authenticated user can import, deduplicate, edit, and analyze real transac
     body: { permission: 'view' }
   });
   assert.equal(viewerInvite.response.status, 201);
+  assert.equal(viewerInvite.result.kakaoJavaScriptKey, null);
   const viewerToken = new URL(viewerInvite.result.inviteUrl, origin).searchParams.get('invite');
   const viewerSignup = await fetch(`${origin}/api/invitations/register`, {
     method: 'POST',
@@ -554,6 +578,38 @@ test('authenticated user can import, deduplicate, edit, and analyze real transac
   assert.equal(editorWrite.response.status, 201);
   assert.equal((await request('/api/household/members')).result.length, 3);
 
+  await t.test('invite an existing user without merging or widening access to either ledger', async () => {
+    const shared = { 'X-Household-Id': ownerHousehold.result.id };
+    const personal = (url, options) => requestWithSession(standaloneCookie, standaloneAccount.csrfToken, url, options);
+    assert.equal((await personal('/api/transactions', { headers: shared })).response.status, 403);
+    const fresh = await request('/api/household/invitations', { method: 'POST', body: { permission: 'view' } });
+    const token = new URL(fresh.result.inviteUrl, origin).searchParams.get('invite');
+    const accept = () => personal('/api/invitations/accept', { method: 'POST', body: { token } });
+    assert.equal((await accept()).result.household.id, ownerHousehold.result.id);
+    assert.equal((await accept()).response.status, 410);
+    assert.equal((await personal('/api/households')).result.length, 2);
+    assert.equal((await personal('/api/transactions')).result.total, 0);
+    assert.equal((await personal('/api/transactions', { headers: shared })).result.total, 4);
+    assert.equal((await personal('/api/accounts', { headers: shared })).result[0].id, accountId);
+    assert.equal((await personal('/api/transactions', { headers: shared, method: 'POST', body: {} })).response.status, 403);
+    assert.equal((await personal('/api/household/invitations', { headers: shared })).response.status, 403);
+    assert.equal((await requestWithSession(editorCookie, editorAccount.csrfToken, '/api/import/preview',
+      { method: 'POST' })).response.status, 403);
+    assert.equal((await requestWithSession(editorCookie, editorAccount.csrfToken, '/api/import/confirm',
+      { method: 'POST', body: {} })).response.status, 403);
+    const separate = await request('/api/households', { method: 'POST', body: { name: '별도 생활비' } });
+    assert.equal(separate.response.status, 201);
+    const other = { 'X-Household-Id': separate.result.id };
+    assert.deepEqual((await request('/api/accounts', { headers: other })).result, []);
+    assert.equal((await request('/api/dashboard?month=2026-08', { headers: other })).result.totals.transactionCount, 0);
+    assert.deepEqual((await request('/api/notifications', { headers: other })).result, []);
+    assert.equal((await personal('/api/household', { headers: other })).response.status, 403);
+    const pending = await request('/api/household/invitations', { headers: other, method: 'POST', body: { permission: 'view' } });
+    const revoked = new URL(pending.result.inviteUrl, origin).searchParams.get('invite');
+    assert.equal((await request(`/api/household/invitations/${pending.result.id}`, { headers: other, method: 'DELETE' })).response.status, 204);
+    assert.equal((await personal(`/api/invitations/${revoked}`)).response.status, 410);
+  });
+
   const failedSetup = await fetch(`${origin}/api/auth/setup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -562,7 +618,7 @@ test('authenticated user can import, deduplicate, edit, and analyze real transac
   assert.equal(failedSetup.status, 409);
 
   const savedPassword = readFileSync(path.join(temporaryDirectory, 'data', 'binksalad.sqlite'));
-  assert.equal(savedPassword.includes(Buffer.from('not-used-for-this-unencrypted-test')), false);
+  assert.equal(savedPassword.includes(Buffer.from(filePassword)), false);
 
   await request('/api/auth/logout', { method: 'POST' });
   assert.equal((await request('/api/dashboard?month=2026-08')).response.status, 401);

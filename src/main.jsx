@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, Check,
-  ChevronDown, ChevronRight, CircleAlert, Coffee, FileSpreadsheet, Home,
+  ChevronRight, CircleAlert, FileSpreadsheet, Home,
   LayoutDashboard, LockKeyhole, LogOut, MoreHorizontal, PieChart, Plus,
   ReceiptText, RefreshCw, Search, Settings, ShieldCheck, Trash2, UploadCloud,
   Users, WalletCards, X
@@ -12,6 +12,8 @@ import {
   PieChart as RePieChart, ResponsiveContainer, Tooltip, XAxis, YAxis
 } from 'recharts';
 import logoUrl from '../favicon.svg';
+import { InviteDelivery } from './InviteDelivery.jsx';
+import { Onboarding, onboardingSteps } from './Onboarding.jsx';
 import './styles.css';
 
 const navigation = [
@@ -28,6 +30,8 @@ const chartColors = ['#ff9b7b', '#ffc96b', '#72a7ff', '#78cfa9', '#b39ddb', '#e5
 
 async function api(path, { method = 'GET', body, csrfToken, headers = {} } = {}) {
   const requestHeaders = { ...headers };
+  const householdId = new URLSearchParams(location.search).get('household');
+  if (householdId) requestHeaders['X-Household-Id'] = householdId;
   if (body && !(body instanceof FormData)) requestHeaders['Content-Type'] = 'application/json';
   if (csrfToken && !['GET', 'HEAD', 'OPTIONS'].includes(method)) requestHeaders['X-CSRF-Token'] = csrfToken;
   const response = await fetch(path, {
@@ -43,6 +47,15 @@ async function api(path, { method = 'GET', body, csrfToken, headers = {} } = {})
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || `요청에 실패했습니다 (${response.status}).`);
   return result;
+}
+
+function openHousehold(id) {
+  // Reload to discard the previous ledger's drafts, previews and one-time invite link.
+  window.location.replace(`/?household=${encodeURIComponent(id)}`);
+}
+
+function GuideLink({ section = '', children = '이용 가이드' }) {
+  return <a className="guide-link" href={`/guide.html${section ? `#${section}` : ''}`} target="_blank" rel="noreferrer">{children}</a>;
 }
 
 function formatMoney(value) {
@@ -84,12 +97,15 @@ function App() {
   const [csrfToken, setCsrfToken] = useState(null);
   const [booting, setBooting] = useState(true);
   const [serverError, setServerError] = useState('');
-  const [active, setActive] = useState('dashboard');
+  const [selectedPage, setActive] = useState('dashboard');
+  const [tourStep, setTourStep] = useState(null);
+  const active = tourStep === null ? selectedPage : onboardingSteps[tourStep].page;
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [dashboard, setDashboard] = useState(null);
   const [transactions, setTransactions] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [household, setHousehold] = useState(null);
+  const [households, setHouseholds] = useState(null);
   const [totalTransactions, setTotalTransactions] = useState(0);
   const [categories, setCategories] = useState([]);
   const [imports, setImports] = useState([]);
@@ -104,12 +120,41 @@ function App() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [authPassword, setAuthPassword] = useState('');
-  const [authUsername, setAuthUsername] = useState('owner');
-  const [authMode, setAuthMode] = useState('login');
-  const [invitationToken, setInvitationToken] = useState(
+  const [invitationToken] = useState(
     () => new URLSearchParams(window.location.search).get('invite') || ''
   );
+  const [authUsername, setAuthUsername] = useState(invitationToken ? '' : 'owner');
+  const [authMode, setAuthMode] = useState(invitationToken ? 'register' : 'login');
   const [busy, setBusy] = useState(false);
+  const tourKey = auth?.authenticated ? `binksalad:tour:v1:${auth.user.id}` : null;
+
+  useEffect(() => {
+    if (!tourKey || invitationToken) return;
+    const url = new URL(window.location.href);
+    const requested = url.searchParams.get('tour') === '1';
+    if (requested) {
+      url.searchParams.delete('tour');
+      window.history.replaceState(null, '', url);
+    }
+    try {
+      if (requested || localStorage.getItem(tourKey) !== 'seen') setTourStep(0);
+    } catch (error) {
+      if (error.name !== 'SecurityError') throw error;
+      setTourStep(0);
+      setNotice('브라우저 저장소가 제한되어 다음 접속에도 튜토리얼이 열릴 수 있습니다.');
+    }
+  }, [tourKey, invitationToken]);
+
+  function dismissTour() {
+    setTourStep(null);
+    try {
+      localStorage.setItem(tourKey, 'seen');
+    } catch (error) {
+      if (!['SecurityError', 'QuotaExceededError'].includes(error.name)) throw error;
+      setNotice('튜토리얼을 닫았습니다. 브라우저에 선택을 저장하지 못해 다음에 다시 열릴 수 있습니다.');
+    }
+    requestAnimationFrame(() => (document.getElementById('replay-tour') || document.getElementById('page-title'))?.focus({ preventScroll: true }));
+  }
 
   useEffect(() => {
     const result = new URLSearchParams(window.location.search).get('kakao');
@@ -151,7 +196,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!auth?.authenticated) return undefined;
+    if (!auth?.authenticated || invitationToken) return undefined;
     let activeEffect = true;
     const query = new URLSearchParams({ month, limit: '100' });
     if (active === 'transactions') {
@@ -161,71 +206,85 @@ function App() {
       if (filterAccount) query.set('accountId', filterAccount);
     }
 
-    Promise.all([
-      api(`/api/dashboard?month=${encodeURIComponent(month)}`),
-      api(`/api/transactions?${query}`),
-      api('/api/categories'),
-      api('/api/accounts'),
-      api('/api/household'),
-      api('/api/imports'),
-      api('/api/notifications'),
-      api('/api/credentials'),
-      api('/api/auth/kakao/status')
-    ]).then(([nextDashboard, transactionResult, nextCategories, nextAccounts, nextHousehold, nextImports, nextNotifications, credential, nextKakaoStatus]) => {
+    async function loadLedger() {
+      const mine = await api('/api/households');
+      if (!activeEffect) return;
+      setHouseholds(mine);
+      if (!mine.length) {
+        setHousehold(null);
+        return;
+      }
+      const currentUrl = new URL(window.location.href);
+      const wantedId = currentUrl.searchParams.get('household');
+      const current = mine.find(item => item.id === wantedId) || mine[0];
+      if (wantedId && wantedId !== current.id) {
+        setHousehold(null);
+        setError('요청한 가계부에 접근할 수 없습니다. 내 가계부로 이동하거나 받은 초대 링크를 확인하세요.');
+        return;
+      }
+      currentUrl.searchParams.set('household', current.id);
+      window.history.replaceState(null, '', currentUrl);
+      const [nextDashboard, transactionResult, nextCategories, nextAccounts, nextImports, nextNotifications, credential, nextKakaoStatus] = await Promise.all([
+        api(`/api/dashboard?month=${encodeURIComponent(month)}`),
+        api(`/api/transactions?${query}`),
+        api('/api/categories'),
+        api('/api/accounts'),
+        api('/api/imports'),
+        api('/api/notifications'),
+        api('/api/credentials'),
+        api('/api/auth/kakao/status')
+      ]);
       if (!activeEffect) return;
       setDashboard(nextDashboard);
       setTransactions(transactionResult.transactions);
       setTotalTransactions(transactionResult.total);
       setCategories(nextCategories);
       setAccounts(nextAccounts);
-      setHousehold(nextHousehold);
+      setHousehold(current);
       setImports(nextImports);
       setNotifications(nextNotifications);
       setCredentialSaved(credential.saved);
       setKakaoStatus(nextKakaoStatus);
-      setError('');
-    }).catch(loadError => {
+    }
+    loadLedger().catch(loadError => {
       if (!activeEffect) return;
       if (loadError.message === '로그인이 필요합니다.') {
-        setAuth(current => current ? { ...current, authenticated: false } : current);
-        setCsrfToken(null);
+        window.location.replace('/');
       } else {
         setError(loadError.message);
       }
     });
     return () => { activeEffect = false; };
-  }, [auth?.authenticated, month, active, search, filterType, filterCategory, filterAccount, refresh]);
+  }, [auth?.authenticated, invitationToken, month, active, search, filterType, filterCategory, filterAccount, refresh]);
 
   async function submitAuthentication(event) {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const registering = authMode === 'register' && !invitationToken;
-      const path = invitationToken
+      if (auth?.authenticated && invitationToken) {
+        const joined = await api('/api/invitations/accept', { method: 'POST', csrfToken, body: { token: invitationToken } });
+        return openHousehold(joined.household.id);
+      }
+      const registering = authMode === 'register';
+      const joining = registering && Boolean(invitationToken);
+      const path = joining
         ? '/api/invitations/register'
         : registering
           ? '/api/auth/register'
           : auth?.initialized ? '/api/auth/login' : '/api/auth/setup';
-      const body = invitationToken
+      const body = joining
         ? { token: invitationToken, username: authUsername, password: authPassword }
         : registering || auth?.initialized
           ? { username: authUsername, password: authPassword }
           : { password: authPassword };
       const result = await api(path, { method: 'POST', body });
+      if (joining) return openHousehold(result.household.id);
       setCsrfToken(result.csrfToken);
-      setAuth({ initialized: true, authenticated: true, csrfToken: result.csrfToken, user: result.user });
+      setAuth(current => ({ ...current, initialized: true, authenticated: true, csrfToken: result.csrfToken, user: result.user }));
       setAuthPassword('');
       setAuthUsername(result.user.username || authUsername);
-      if (invitationToken) {
-        setInvitationToken('');
-        const url = new URL(window.location.href);
-        url.searchParams.delete('invite');
-        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-      }
-      setNotice(invitationToken
-        ? '초대된 공용 가계부에 가입했습니다.'
-        : registering ? '회원가입했습니다. 개인 가계부를 시작합니다.'
+      setNotice(registering ? '회원가입했습니다. 개인 가계부를 시작합니다.'
           : auth?.initialized ? '로그인했습니다.' : '개인 가계부를 만들었습니다.');
     } catch (requestError) {
       setError(requestError.message);
@@ -237,10 +296,7 @@ function App() {
   async function logout() {
     try {
       await api('/api/auth/logout', { method: 'POST', csrfToken });
-      setAuth(current => ({ ...current, authenticated: false }));
-      setCsrfToken(null);
-      setDashboard(null);
-      setNotice('로그아웃했습니다.');
+      window.location.replace('/');
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -256,8 +312,8 @@ function App() {
   }
 
   if (booting) return <div className="app-state">빙크샐러드를 불러오는 중…</div>;
-  if (serverError) return <div className="app-state error-state"><CircleAlert/><strong>서버에 연결할 수 없습니다</strong><span>{serverError}</span></div>;
-  if (!auth?.authenticated) {
+  if (serverError) return <div className="app-state error-state"><CircleAlert/><strong>서버에 연결할 수 없습니다</strong><span>{serverError}</span><GuideLink section="trouble"/></div>;
+  if (!auth?.authenticated || invitationToken) {
     return (
       <AuthScreen
         setup={!auth?.initialized}
@@ -266,10 +322,11 @@ function App() {
         username={authUsername}
         setUsername={setAuthUsername}
         invitationToken={invitationToken}
+        signedInUser={auth?.authenticated ? auth.user : null}
         registering={authMode === 'register'}
         onAuthModeChange={mode => {
           setAuthMode(mode);
-          setAuthUsername(mode === 'register' ? '' : 'owner');
+          setAuthUsername(mode === 'register' || invitationToken ? '' : 'owner');
           setAuthPassword('');
           setError('');
         }}
@@ -281,6 +338,15 @@ function App() {
     );
   }
 
+  if (!household) return <div className="app-state">
+    {households?.length === 0 ? <><strong>참여 중인 가계부가 없습니다.</strong><p>받은 초대 링크를 열거나 새 가계부를 만드세요.</p><NewHouseholdForm csrfToken={csrfToken} onError={setError}/></> : !error && <LoadingCard/>}
+    {error && <p role="alert">{error}</p>}
+    {error && households?.length > 0 && <button className="secondary-button" onClick={() => openHousehold(households[0].id)}>내 가계부로 이동</button>}
+    {error && <button className="secondary-button" onClick={() => setRefresh(value => value + 1)}>다시 불러오기</button>}
+    <button className="text-button" onClick={logout}>로그아웃</button>
+  </div>;
+  const canEdit = household.permission === 'edit';
+  const canManage = ['owner', 'administrator'].includes(household.role);
   const unreadCount = notifications.filter(notification => !notification.isRead).length;
   const refreshData = () => setRefresh(value => value + 1);
 
@@ -293,7 +359,7 @@ function App() {
         </div>
         <nav>
           {navigation.map(item => (
-            <button key={item.key} className={active === item.key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(item.key)}>
+            <button key={item.key} aria-label={item.label} aria-current={active === item.key ? 'page' : undefined} className={active === item.key ? 'nav-item active' : 'nav-item'} onClick={() => setActive(item.key)}>
               <item.icon size={18} strokeWidth={1.8}/>
               <span>{item.label}</span>
               {item.key === 'notifications' && unreadCount > 0 && <b className="nav-badge">{unreadCount}</b>}
@@ -303,7 +369,7 @@ function App() {
         <div className="sidebar-bottom">
           <div className="profile">
             <div className="avatar">나</div>
-            <div><strong>내 가계부</strong><small>이 기기에 저장</small></div>
+            <div><strong>{auth.user.username}</strong><small>{canManage ? '가계부 관리' : canEdit ? '거래 편집' : '조회 전용'}</small></div>
             <button className="profile-logout" onClick={logout} aria-label="로그아웃"><LogOut size={16}/></button>
           </div>
         </div>
@@ -311,14 +377,15 @@ function App() {
 
       <main>
         <header className="topbar">
-          <div className="household-switch">
-            <div className="house-icon"><Home size={17}/></div>
-            <div><small>현재 가계부</small><strong>{household?.name || '가계부'}</strong></div>
-            <ChevronDown size={16}/>
-          </div>
+          <label className="household-switch">
+            <img className="brand-logo" src={logoUrl} alt="빙크샐러드"/>
+            <span>현재 가계부<select aria-label="현재 가계부" value={household.id} onChange={event => openHousehold(event.target.value)}>
+              {households.map(item => <option key={item.id} value={item.id}>{item.name}{item.role === 'member' ? ` · ${item.ownerName}` : ''}</option>)}
+            </select></span>
+          </label>
           <div className="top-actions">
             <span className="local-badge"><ShieldCheck size={14}/> 내 서버에 저장</span>
-            <button className="import-button" onClick={() => setActive('import')}><UploadCloud size={17}/> 거래 가져오기</button>
+            <button className="import-button" onClick={() => setActive('import')}><UploadCloud size={17}/> {canManage ? '거래 가져오기' : '가져오기 이력'}</button>
           </div>
         </header>
 
@@ -326,7 +393,7 @@ function App() {
           <div className="page-heading">
             <div>
               <p className="eyebrow">{month.replace('-', '년 ')}월</p>
-              <h1>{active === 'dashboard' ? '가계 현황' : navigation.find(item => item.key === active)?.label}</h1>
+              <h1 id="page-title" tabIndex={-1}>{active === 'dashboard' ? '가계 현황' : navigation.find(item => item.key === active)?.label}</h1>
             </div>
             <label className="month-picker"><CalendarDays size={15}/><input aria-label="조회 월" type="month" value={month} onChange={event => setMonth(event.target.value)}/></label>
           </div>
@@ -358,6 +425,7 @@ function App() {
               filterAccount={filterAccount}
               setFilterAccount={setFilterAccount}
               accounts={accounts}
+              canEdit={canEdit}
               csrfToken={csrfToken}
               onRefresh={refreshData}
               onError={setError}
@@ -375,6 +443,7 @@ function App() {
           )}
           {active === 'import' && (
             <ImportView
+              canManage={canManage}
               categories={categories}
               accounts={accounts}
               imports={imports}
@@ -390,6 +459,8 @@ function App() {
           )}
           {active === 'settings' && (
             <SettingsView
+              onLogout={logout}
+              onStartTour={() => setTourStep(0)}
               credentialSaved={credentialSaved}
               kakaoStatus={kakaoStatus}
               csrfToken={csrfToken}
@@ -400,11 +471,12 @@ function App() {
           )}
         </div>
       </main>
+      {tourStep !== null && <Onboarding index={tourStep} canEdit={canEdit} canManage={canManage} onStep={setTourStep} onDismiss={dismissTour}/>}
     </div>
   );
 }
 
-function AuthScreen({ setup, password, setPassword, username, setUsername, invitationToken, registering, onAuthModeChange, onSubmit, busy, error, kakaoConfigured }) {
+function AuthScreen({ setup, password, setPassword, username, setUsername, invitationToken, signedInUser, registering, onAuthModeChange, onSubmit, busy, error, kakaoConfigured }) {
   const [invitation, setInvitation] = useState(null);
   const [invitationError, setInvitationError] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
@@ -421,7 +493,7 @@ function AuthScreen({ setup, password, setPassword, username, setUsername, invit
 
   const joining = Boolean(invitationToken);
   function submitForm(event) {
-    if (registering && password !== passwordConfirmation) {
+    if (!signedInUser && registering && password !== passwordConfirmation) {
       event.preventDefault();
       setValidationError('비밀번호가 서로 다릅니다.');
       return;
@@ -438,7 +510,7 @@ function AuthScreen({ setup, password, setPassword, username, setUsername, invit
         <h1>{joining ? '공용 가계부 초대' : registering ? '회원가입' : setup ? '내 가계부 시작하기' : '다시 오셨네요'}</h1>
         <p>{joining
           ? invitation
-            ? `${invitation.inviterName}님이 초대한 ${invitation.householdName}에 가입합니다. 권한: ${invitation.permission === 'edit' ? '거래 수정 가능' : '조회 전용'}.`
+            ? `${invitation.inviterName}님의 ‘${invitation.householdName}’ 초대입니다. 권한: ${invitation.permission === 'edit' ? '거래 편집' : '조회 전용'}. ${signedInUser ? `${signedInUser.username} 계정으로 참여합니다. 기존 가계부는 합쳐지지 않습니다.` : registering ? '새 사용자 이름과 비밀번호를 만들어 참여하세요.' : '기존 계정으로 로그인한 뒤 초대를 수락하세요.'}`
             : invitationError || '초대 정보를 확인하고 있습니다.'
           : registering
             ? '사용자 이름과 비밀번호를 만들면 나만 사용하는 개인 가계부가 생성됩니다.'
@@ -448,6 +520,7 @@ function AuthScreen({ setup, password, setPassword, username, setUsername, invit
         {error && <div className="notice error-notice">{error}</div>}
         {validationError && <div className="notice error-notice">{validationError}</div>}
         {invitationError && <div className="notice error-notice">{invitationError}</div>}
+        {!signedInUser && <>
         {(joining || !setup) && (
           <>
             <label htmlFor="auth-username">사용자 이름</label>
@@ -469,9 +542,9 @@ function AuthScreen({ setup, password, setPassword, username, setUsername, invit
           type="password"
           value={password}
           onChange={event => setPassword(event.target.value)}
-          minLength={setup || joining || registering ? 12 : undefined}
+          minLength={setup || registering ? 12 : undefined}
           maxLength={256}
-          autoComplete={setup || joining || registering ? 'new-password' : 'current-password'}
+          autoComplete={setup || registering ? 'new-password' : 'current-password'}
           required
         />
         {registering && <>
@@ -487,12 +560,14 @@ function AuthScreen({ setup, password, setPassword, username, setUsername, invit
             required
           />
         </>}
-        {(setup || joining || registering) && <small className="field-help">최소 12자. 비밀번호는 해시 처리되어 데이터베이스에 저장됩니다.</small>}
-        <button className="modal-primary" disabled={busy || (joining && !invitation)}>{busy ? '처리 중…' : joining ? '초대 수락하고 가입' : registering ? '회원가입' : setup ? '가계부 만들기' : '로그인'}</button>
-        {!setup && !joining && !registering && <button type="button" className="auth-switch" onClick={() => onAuthModeChange('register')}>회원가입</button>}
-        {!setup && !joining && registering && <button type="button" className="auth-switch" onClick={() => onAuthModeChange('login')}>이미 계정이 있나요? 로그인</button>}
+        {(setup || registering) && <small className="field-help">비밀번호 12~256자{!setup && ' · 사용자 이름: 영문 소문자, 숫자, 점, 밑줄, 하이픈 3~32자'}</small>}
+        </>}
+        <button className="modal-primary" disabled={busy || (joining && !invitation)}>{busy ? '처리 중…' : signedInUser ? '이 계정으로 초대 수락' : joining && registering ? '초대 수락하고 가입' : registering ? '회원가입' : setup ? '가계부 만들기' : '로그인'}</button>
+        {!setup && !signedInUser && !registering && <button type="button" className="auth-switch" onClick={() => onAuthModeChange('register')}>회원가입</button>}
+        {!setup && !signedInUser && registering && <button type="button" className="auth-switch" onClick={() => onAuthModeChange('login')}>이미 계정이 있나요? 로그인</button>}
         {!setup && !joining && !registering && kakaoConfigured && <a className="kakao-login-button" href="/api/auth/kakao/login"><span>K</span> 카카오 계정으로 로그인</a>}
-        <div className="auth-footnote"><ShieldCheck size={14}/> 로그인 정보와 거래 내역은 이 서버에 저장됩니다.</div>
+        {joining && <a className="auth-switch" href="/">지금은 참여하지 않기</a>}
+        <div className="auth-footnote"><ShieldCheck size={14}/> 카카오 없이도 이용할 수 있어요. <GuideLink section={joining ? 'invite' : 'start'}/></div>
       </form>
     </div>
   );
@@ -620,13 +695,13 @@ function SummaryCard({ title, amount, amountText, compare, icon: Icon, tone, isT
     <div className="summary-card">
       <div className="summary-top"><span className={`summary-icon ${tone}`}><Icon size={18}/></span><MoreHorizontal size={17} className="muted-icon"/></div>
       <p>{title}</p>
-      <h3>{isText ? amountText : formatMoney(amount)}</h3>
+      <h3>{isText ? amountText : formatAmount(amount)}</h3>
       <div className="summary-change"><span className={toneClass}>{compare?.text || ' '}</span></div>
     </div>
   );
 }
 
-function TransactionList({ transactions, compact = false, categories = [], csrfToken, onRefresh, onError, onNotice }) {
+function TransactionList({ transactions, compact = false, canEdit = false, categories = [], csrfToken, onRefresh, onError, onNotice }) {
   const [editingId, setEditingId] = useState(null);
   const [editDescription, setEditDescription] = useState('');
   const [editCategory, setEditCategory] = useState('');
@@ -680,7 +755,7 @@ function TransactionList({ transactions, compact = false, categories = [], csrfT
             <strong className={transaction.amount < 0 ? 'expense' : 'income'}>{formatAmount(transaction.amount)}</strong>
             {!compact && <small>{transaction.balance == null ? `출처 ${transaction.source}` : `잔액 ${formatMoney(transaction.balance)}`}</small>}
           </div>
-          {!compact && <div className="transaction-actions">
+          {!compact && canEdit && <div className="transaction-actions">
             {editingId === transaction.id ? (
               <>
                 <button onClick={() => saveEdit(transaction)} title="저장"><Check size={15}/></button>
@@ -699,7 +774,7 @@ function TransactionList({ transactions, compact = false, categories = [], csrfT
   );
 }
 
-function TransactionsView({ transactions, total, categories, accounts, search, setSearch, filterType, setFilterType, filterCategory, setFilterCategory, filterAccount, setFilterAccount, csrfToken, onRefresh, onError, onNotice }) {
+function TransactionsView({ transactions, total, categories, accounts, canEdit, search, setSearch, filterType, setFilterType, filterCategory, setFilterCategory, filterAccount, setFilterAccount, csrfToken, onRefresh, onError, onNotice }) {
   const [showForm, setShowForm] = useState(false);
   const [type, setType] = useState('expense');
   const [description, setDescription] = useState('');
@@ -737,7 +812,7 @@ function TransactionsView({ transactions, total, categories, accounts, search, s
     <div className="card full-card">
       <div className="card-header">
         <div><h2>거래 내역</h2><p>{total.toLocaleString('ko-KR')}건</p></div>
-        <button className="import-button" onClick={() => setShowForm(value => !value)}><Plus size={16}/> 직접 추가</button>
+        {canEdit ? <button className="import-button" onClick={() => setShowForm(value => !value)}><Plus size={16}/> 직접 추가</button> : <span className="local-badge role-badge">조회 전용</span>}
       </div>
       <div className="filter-toolbar">
         <label className="search-field"><Search size={16}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="거래 내용 검색"/></label>
@@ -765,7 +840,7 @@ function TransactionsView({ transactions, total, categories, accounts, search, s
         </form>
       )}
       {transactions.length
-        ? <TransactionList transactions={transactions} categories={categories} csrfToken={csrfToken} onRefresh={onRefresh} onError={onError} onNotice={onNotice}/>
+        ? <TransactionList transactions={transactions} categories={categories} canEdit={canEdit} csrfToken={csrfToken} onRefresh={onRefresh} onError={onError} onNotice={onNotice}/>
         : <EmptyState text="조건에 맞는 거래가 없습니다. 엑셀을 가져오거나 직접 추가하세요."/>}
     </div>
   );
@@ -779,7 +854,7 @@ function AnalysisView({ dashboard, onImport }) {
       <div className="analysis-summary">
         <div><small>수입</small><strong>{formatMoney(dashboard.totals.income)}</strong></div>
         <div><small>지출</small><strong>{formatMoney(dashboard.totals.expenses)}</strong></div>
-        <div><small>순저축</small><strong>{formatMoney(dashboard.totals.netSavings)}</strong></div>
+        <div><small>순저축</small><strong>{formatAmount(dashboard.totals.netSavings)}</strong></div>
         <div><small>저축률</small><strong>{dashboard.totals.savingsRate == null ? '—' : `${dashboard.totals.savingsRate}%`}</strong></div>
       </div>
       <section className="analytics-grid">
@@ -824,11 +899,12 @@ function InsightCard({ title, subtitle, children }) {
   return <div className="card full-card"><div className="card-header"><div><h2>{title}</h2><p>{subtitle}</p></div></div><div className="insight-content">{children}</div></div>;
 }
 
-function ImportView({ categories, accounts, imports, csrfToken, onImported, onManageAccounts, onError, onNotice }) {
+function ImportView({ categories, accounts, imports, canManage, csrfToken, onImported, onManageAccounts, onError, onNotice }) {
   const [file, setFile] = useState(null);
   const [password, setPassword] = useState('');
   const [rememberPassword, setRememberPassword] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [rowEdits, setRowEdits] = useState({});
   const [busy, setBusy] = useState(false);
   const [accountId, setAccountId] = useState('');
 
@@ -851,6 +927,7 @@ function ImportView({ categories, accounts, imports, csrfToken, onImported, onMa
     try {
       const result = await api('/api/import/preview', { method: 'POST', body: formData, csrfToken });
       setPreview(result);
+      setRowEdits({});
       setPassword('');
     } catch (requestError) {
       onError(requestError.message);
@@ -863,11 +940,8 @@ function ImportView({ categories, accounts, imports, csrfToken, onImported, onMa
     if (!preview) return;
     setBusy(true);
     try {
-      const edits = preview.transactions.filter(row => !row.duplicate).map(row => ({
-        index: row.index,
-        description: row.description,
-        category: row.category
-      }));
+      const edits = Object.entries(rowEdits).map(([index, edit]) => ({ index: Number(index), ...edit }));
+      if (edits.some(edit => edit.description !== undefined && !edit.description.trim())) throw new Error('거래 내용은 비워 둘 수 없습니다.');
       const result = await api('/api/import/confirm', {
         method: 'POST',
         csrfToken,
@@ -886,17 +960,14 @@ function ImportView({ categories, accounts, imports, csrfToken, onImported, onMa
   }
 
   function updatePreview(index, field, value) {
-    setPreview(current => ({
-      ...current,
-      transactions: current.transactions.map(row => row.index === index ? { ...row, [field]: value } : row)
-    }));
+    setRowEdits(current => ({ ...current, [index]: { ...current[index], [field]: value } }));
   }
 
   return (
     <>
       <section className="card full-card import-panel">
-        <div className="card-header"><div><h2>카카오뱅크 거래내역 가져오기</h2><p>.xlsx 파일을 서버에서 읽고 미리보기 후 저장합니다.</p></div><FileSpreadsheet size={20} className="muted-icon"/></div>
-        {!preview ? (
+        <div className="card-header"><div><h2>카카오뱅크 거래내역 가져오기</h2><p>은행에서 발급한 .xlsx 파일을 미리보기 후 저장합니다.</p></div><GuideLink section="import">파일 준비 방법</GuideLink></div>
+        {!canManage ? <p className="account-required">파일 가져오기는 소유자·관리자만 가능합니다. 아래에서 처리 이력을 확인하세요.</p> : !preview ? (
           accounts.length === 0 ? (
             <div className="account-required">
               <p>거래를 가져오기 전에 가계 관리에서 카카오뱅크 계좌 별칭을 추가해 주세요.</p>
@@ -914,7 +985,7 @@ function ImportView({ categories, accounts, imports, csrfToken, onImported, onMa
               <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={event => setFile(event.target.files?.[0] || null)}/>
             </label>
             <label className="import-password">엑셀 비밀번호<input type="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="암호가 있는 파일만 입력"/></label>
-            <label className="remember-option"><input type="checkbox" checked={rememberPassword} onChange={event => setRememberPassword(event.target.checked)}/><span><Check size={12}/></span>이 가계부에서 다음 가져오기에도 비밀번호 사용 (AES-256-GCM 암호화)</label>
+            <label className="remember-option"><input type="checkbox" checked={rememberPassword} onChange={event => setRememberPassword(event.target.checked)}/><span><Check size={12}/></span>내 계정에서 이 가계부의 다음 파일에도 비밀번호 사용 (암호화 저장)</label>
             <button className="modal-primary" disabled={busy || !file}>{busy ? '파일을 읽는 중…' : '미리보기 만들기'}</button>
             <p className="privacy-note"><LockKeyhole size={14}/> 파일은 서버에서 처리 후 임시 파일을 삭제합니다. 비밀번호는 응답이나 로그에 포함하지 않습니다.</p>
           </form>
@@ -932,8 +1003,8 @@ function ImportView({ categories, accounts, imports, csrfToken, onImported, onMa
               {preview.transactions.map(row => (
                 <div className={row.duplicate ? 'preview-row duplicate-row' : 'preview-row'} key={row.index}>
                   <span>{dateLabel(row.transactionDate)}{row.duplicate && <b>중복</b>}</span>
-                  <input value={row.description} onChange={event => updatePreview(row.index, 'description', event.target.value)} aria-label="거래 내용"/>
-                  <select value={row.category || '미분류'} onChange={event => updatePreview(row.index, 'category', event.target.value)} aria-label="카테고리">
+                  <input disabled={row.duplicate} maxLength={200} value={rowEdits[row.index]?.description ?? row.description} onChange={event => updatePreview(row.index, 'description', event.target.value)} aria-label="거래 내용"/>
+                  <select disabled={row.duplicate} value={rowEdits[row.index]?.category ?? row.category ?? '미분류'} onChange={event => updatePreview(row.index, 'category', event.target.value)} aria-label="카테고리">
                     {categories.filter(item => item.type === row.transactionType).map(item => <option key={item.id} value={item.name}>{item.name}</option>)}
                     {!categories.some(item => item.name === row.category && item.type === row.transactionType) && <option value={row.category}>{row.category}</option>}
                   </select>
@@ -941,7 +1012,7 @@ function ImportView({ categories, accounts, imports, csrfToken, onImported, onMa
                 </div>
               ))}
             </div>
-            <div className="preview-actions"><button className="secondary-button" onClick={() => setPreview(null)}>취소</button><button className="modal-primary" onClick={confirmImport} disabled={busy || preview.counts.parsed <= preview.counts.duplicates}>{busy ? '저장 중…' : '중복 제외 후 가져오기'}</button></div>
+            <div className="preview-actions"><button className="secondary-button" disabled={busy} onClick={() => setPreview(null)}>취소</button><button className="modal-primary" onClick={confirmImport} disabled={busy || !preview.counts.parsed}>{busy ? '저장 중…' : preview.counts.parsed === preview.counts.duplicates ? '모두 중복 · 이력만 기록' : '중복 제외 후 가져오기'}</button></div>
           </div>
         )}
       </section>
@@ -961,6 +1032,26 @@ function ImportView({ categories, accounts, imports, csrfToken, onImported, onMa
   );
 }
 
+function NewHouseholdForm({ csrfToken, onError }) {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function create(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const result = await api('/api/households', { method: 'POST', csrfToken, body: { name } });
+      openHousehold(result.id);
+    } catch (error) {
+      onError(error.message);
+      setBusy(false);
+    }
+  }
+  return <form className="household-form invite-form" onSubmit={create}>
+    <label>새 공용 가계부 이름<input value={name} onChange={event => setName(event.target.value)} maxLength={50} placeholder="예: 우리집 생활비" required/></label>
+    <button className="secondary-button" disabled={busy}>빈 가계부 만들기</button>
+  </form>;
+}
+
 function HouseholdView({ csrfToken, onRefresh, onError, onNotice }) {
   const [household, setHousehold] = useState(null);
   const [members, setMembers] = useState([]);
@@ -969,7 +1060,7 @@ function HouseholdView({ csrfToken, onRefresh, onError, onNotice }) {
   const [invitationPermission, setInvitationPermission] = useState('view');
   const [accountName, setAccountName] = useState('');
   const [accountSuffix, setAccountSuffix] = useState('');
-  const [inviteUrl, setInviteUrl] = useState('');
+  const [newInvite, setNewInvite] = useState(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
@@ -1008,7 +1099,7 @@ function HouseholdView({ csrfToken, onRefresh, onError, onNotice }) {
         csrfToken,
         body: { permission: invitationPermission }
       });
-      setInviteUrl(new URL(invitation.inviteUrl, window.location.origin).toString());
+      setNewInvite(invitation);
       setReload(value => value + 1);
       onRefresh();
       onNotice('초대 링크를 만들었습니다. 만료 전에 구성원에게 안전하게 전달하세요.');
@@ -1022,6 +1113,7 @@ function HouseholdView({ csrfToken, onRefresh, onError, onNotice }) {
   async function revokeInvitation(invitationId) {
     try {
       await api(`/api/household/invitations/${invitationId}`, { method: 'DELETE', csrfToken });
+      if (newInvite?.id === invitationId) setNewInvite(null);
       setReload(value => value + 1);
       onNotice('초대를 취소했습니다.');
     } catch (requestError) {
@@ -1080,11 +1172,12 @@ function HouseholdView({ csrfToken, onRefresh, onError, onNotice }) {
         <div className="card-header"><div><h2>{household?.name || '가계부'}</h2><p>{household?.type === 'shared' ? '여러 구성원이 함께 사용하는 공용 가계부' : '현재 저장 공간'}</p></div><Home size={18} className="muted-icon"/></div>
         <div className="household-info">
           <ShieldCheck size={22}/>
-          <div><strong>{household?.permission === 'view' ? '조회 전용 구성원' : '공용 가계부 구성원'}</strong><p>초대 링크는 7일 후 만료됩니다. 조회 권한 구성원은 거래를 추가하거나 수정할 수 없습니다.</p></div>
+          <div><strong>{canManage ? '가계부 관리자' : household?.permission === 'view' ? '조회 전용 구성원' : '거래 편집 구성원'}</strong><p>한 계좌만 공유하려면 아래에서 빈 가계부를 만들고 그 계좌만 등록하세요. 기존 거래는 이동하지 않습니다.</p></div>
         </div>
+        <NewHouseholdForm csrfToken={csrfToken} onError={onError}/>
       </section>
 
-      <section className="card full-card household-section">
+      <section className="card full-card household-section" id="tour-accounts">
         <div className="card-header"><div><h2>카카오뱅크 계좌 별칭</h2><p>은행 로그인 없이, 내려받은 XLSX 거래내역을 계좌별로 분류합니다.</p></div><WalletCards size={18} className="muted-icon"/></div>
         {canManage && <form className="household-form" onSubmit={createAccount}>
           <label>계좌 별칭<input value={accountName} onChange={event => setAccountName(event.target.value)} maxLength={50} placeholder="예: 공용 생활비 통장" required/></label>
@@ -1100,7 +1193,7 @@ function HouseholdView({ csrfToken, onRefresh, onError, onNotice }) {
         <p className="privacy-note"><LockKeyhole size={14}/> 이 기능은 카카오뱅크에서 계좌를 자동 조회하지 않습니다. 앱은 전체 계좌번호나 은행 비밀번호를 저장하지 않습니다.</p>
       </section>
 
-      <section className="card full-card household-section">
+      <section className="card full-card household-section" id="tour-members">
         <div className="card-header"><div><h2>가계부 구성원</h2><p>{members.length}명 · {household?.type === 'shared' ? '함께 거래를 확인할 수 있습니다.' : '초대하면 공용 가계부로 전환됩니다.'}</p></div><Users size={18} className="muted-icon"/></div>
         {members.map(member => <div className="member-row" key={member.id}>
           <div className="avatar">{member.username.slice(0, 1).toUpperCase()}</div>
@@ -1110,12 +1203,12 @@ function HouseholdView({ csrfToken, onRefresh, onError, onNotice }) {
       </section>
 
       {canManage && <section className="card full-card household-section">
-        <div className="card-header"><div><h2>구성원 초대</h2><p>초대된 사용자는 계정을 만들고 같은 거래 내역을 봅니다.</p></div><Plus size={18} className="muted-icon"/></div>
+        <div className="card-header"><div><h2>구성원 초대</h2><p>초대는 이 가계부의 모든 계좌와 과거·이후 거래를 공유합니다. 한 사람당 링크 하나, 유효기간 7일입니다.</p></div><GuideLink section="invite">초대 안내</GuideLink></div>
         <form className="household-form invite-form" onSubmit={createInvitation}>
           <label>권한<select value={invitationPermission} onChange={event => setInvitationPermission(event.target.value)}><option value="view">조회 전용</option><option value="edit">거래 편집</option></select></label>
           <button className="modal-primary" disabled={busy}>초대 링크 만들기</button>
         </form>
-        {inviteUrl && <label className="invite-link-field">새 초대 링크<input readOnly value={inviteUrl} onFocus={event => event.target.select()}/><small>링크를 복사해 초대할 사람에게 안전하게 전달하세요. 한 번 가입하면 재사용할 수 없습니다.</small></label>}
+        {newInvite && <InviteDelivery key={newInvite.id} invitation={newInvite}/>}
         {invitations.map(invitation => <div className="member-row" key={invitation.id}>
           <Users size={17}/><div><strong>{invitation.permission === 'view' ? '조회 전용 초대' : '편집 가능 초대'}</strong><small>만료: {dateLabel(invitation.expiresAt)}</small></div>
           <button className="text-button danger-text" onClick={() => revokeInvitation(invitation.id)}>취소</button>
@@ -1142,7 +1235,7 @@ function NotificationsView({ notifications, onRead }) {
   );
 }
 
-function SettingsView({ credentialSaved, kakaoStatus, csrfToken, onRefresh, onError, onNotice }) {
+function SettingsView({ credentialSaved, kakaoStatus, csrfToken, onRefresh, onError, onNotice, onLogout, onStartTour }) {
   async function connectKakao() {
     try {
       const result = await api('/api/auth/kakao/link', { method: 'POST', csrfToken });
@@ -1179,13 +1272,14 @@ function SettingsView({ credentialSaved, kakaoStatus, csrfToken, onRefresh, onEr
   }
   return (
     <div className="card full-card settings-panel">
-      <div className="card-header"><div><h2>보안 및 설정</h2><p>현재 개인 가계부 서버 설정</p></div><Settings size={18} className="muted-icon"/></div>
+      <div className="card-header"><div><h2>보안 및 설정</h2><p>내 계정과 가계부 서버 설정</p></div><GuideLink/></div>
+      <div className="setting-row"><div><strong>가계부 둘러보기</strong><p>계좌 등록부터 공유까지 실제 화면을 따라가며 살펴봅니다.</p></div><button id="replay-tour" className="secondary-button" onClick={onStartTour}>튜토리얼 다시 보기</button></div>
       <div className="setting-row"><div><strong>카카오뱅크 엑셀 비밀번호</strong><p>{credentialSaved ? '이 계정의 비밀번호가 암호화되어 저장되어 있습니다.' : '저장된 비밀번호가 없습니다.'}</p></div>{credentialSaved && <button className="secondary-button danger-button" onClick={deleteCredential}>삭제</button>}</div>
       <div className="setting-row">
         <div><strong>카카오톡 계정 연결</strong><p>{!kakaoStatus
           ? '연결 설정을 확인하고 있습니다.'
           : !kakaoStatus.configured
-            ? '서버에 카카오 REST API 키, 클라이언트 시크릿, 리다이렉트 URI가 설정되지 않았습니다.'
+            ? '서버에 카카오 로그인이 설정되지 않았습니다. 비밀번호 로그인과 가계부 기능은 그대로 이용할 수 있어요.'
             : kakaoStatus.connected
               ? `${kakaoStatus.nickname || '카카오 계정'}이(가) 연결되어 있습니다.`
               : '연결하면 다음부터 카카오 계정으로 로그인할 수 있습니다.'}</p></div>
@@ -1195,8 +1289,10 @@ function SettingsView({ credentialSaved, kakaoStatus, csrfToken, onRefresh, onEr
             : <button className="secondary-button kakao-connect-button" onClick={connectKakao}>카카오 계정 연결</button>
           : <span className="settings-badge">{kakaoStatus ? '설정 필요' : '확인 중'}</span>}
       </div>
+      <GuideLink section="kakao">운영자용 카카오 설정 순서</GuideLink>
       <div className="setting-row"><div><strong>암호화 키</strong><p>엑셀 비밀번호 키는 데이터베이스와 분리된 `.secrets/credentials.key` 파일에 보관합니다.</p></div><ShieldCheck size={17} className="muted-icon"/></div>
       <div className="setting-row"><div><strong>거래 내역 백업</strong><p>데이터베이스 백업 파일과 암호화 키를 별도로 안전한 위치에 백업하세요.</p></div></div>
+      <div className="setting-row"><div><strong>이 브라우저의 로그인</strong><p>공용 기기를 떠나기 전에 로그아웃하세요.</p></div><button className="secondary-button" onClick={onLogout}>로그아웃</button></div>
     </div>
   );
 }

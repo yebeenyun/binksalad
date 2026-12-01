@@ -1,9 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+@import './theme.css';
 
 :root {
-  font-family: 'Noto Sans KR', sans-serif;
-  color: #252d27;
-  background: #f4f6f2;
   font-synthesis: none;
 }
 
@@ -329,3 +326,58 @@ main { grid-column:2; min-height:100vh; }
   .invite-form{grid-template-columns:minmax(0,1fr)}
   .household-page .card-header{height:auto;min-height:59px}
 }
+
+.sidebar,.topbar { background: white; border-color: var(--line); }
+.card,.summary-card,.analysis-summary>div,.auth-card { border-radius: var(--radius); border-color: var(--line); }
+.card-header { height: auto; min-height: 59px; gap: 12px; }
+.card-header h2,.auth-card h1,.page-heading h1 { color: var(--ink); letter-spacing: -.035em; }
+.card-header h2 { font-size: 15px; }
+.card-header p,.auth-card>p,.setting-row p,.privacy-note,.invite-link-field small { color: var(--subtle); line-height: 1.65; }
+.page-heading h1 { font-size: clamp(22px,3vw,30px); }
+.summary-card h3 { font-size: clamp(18px,2vw,25px); }
+.summary-card:first-child,.nav-item.active,.auth-icon { background: var(--mint); color: var(--accent); }
+.modal-primary,.import-button,.nav-item.active::before,.remember-option input:checked+span { background: var(--accent); }
+.modal-primary,.import-button,.secondary-button { border-radius: 10px; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+.auth-page { background: var(--canvas); }
+.auth-brand { display: flex; }
+.auth-switch { text-align: center; color: var(--accent); }
+.household-switch { min-width: 0; max-width: 70%; }
+.household-switch>span { display: grid; min-width: 0; color: var(--subtle); font-size: 11px; }
+.household-switch select { max-width: 100%; background: white; color: var(--ink); border: 0; padding: 2px 3px 2px 0; font: inherit; font-size: 14px; font-weight: 700; }
+.guide-link { flex: none; align-self: center; color: var(--accent); font-size: 12px; font-weight: 600; text-underline-offset: 3px; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.invite-link-field { background: var(--mint); padding: 14px; color: var(--ink); font-size: 12px; }
+.invite-link-field label { display: grid; gap: 5px; }
+.role-badge { display: inline-flex; align-self: center; }
+.auth-card:focus-within,.file-picker:focus-within { border-color: var(--accent); }
+@media (max-width:800px) {
+  .history-row>span { grid-column: 2; display: block; padding-bottom: 5px; }
+}
+
+.tour-panel {
+  position: fixed;
+  inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto;
+  margin: 0;
+  width: min(390px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  padding: 18px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 48px #132e2738;
+}
+.tour-panel[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 12px; }
+.tour-panel::backdrop { background: rgb(16 39 31 / 26%); }
+.tour-heading,.tour-controls { display: flex; align-items: center; gap: 8px; }
+.tour-heading strong { font-size: 14px; }
+.tour-skip { margin-left: auto; padding: 8px; background: none; border: 0; color: var(--subtle); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; }
+.tour-copy { overflow: auto; min-height: 0; }
+.tour-progress { color: var(--accent); font-size: 12px; font-weight: 700; margin: 0 0 5px; }
+.tour-copy h2 { font-size: 19px; line-height: 1.4; margin: 0; }
+#tour-body { margin: 8px 0 0; color: var(--subtle); line-height: 1.65; font-size: 14px; word-break: keep-all; }
+.tour-controls { justify-content: flex-end; }
+.tour-controls button { width: 76px; height: 44px; font-size: 14px; }
+#replay-tour { flex: none; }
+#tour-accounts,#tour-members { scroll-margin-top: 84px; }

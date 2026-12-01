@@ -1,0 +1,35 @@
+@import './theme.css';
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
+header,main,footer { width: min(940px,calc(100% - 32px)); margin: auto; }
+header,footer,.brand,.paths { display: flex; align-items: center; gap: 12px; }
+header,footer { justify-content: space-between; padding: 18px 0; }
+.brand { color: var(--ink); font-size: 20px; font-weight: 800; text-decoration: none; }
+a { color: var(--accent); text-underline-offset: .2em; }
+section,nav { padding: clamp(18px,4vw,36px); margin-bottom: 16px; background: white; border: 1px solid var(--line); border-radius: var(--radius); scroll-margin-top: 16px; }
+.intro,.note { background: var(--mint); }
+h1,h2,h3 { line-height: 1.35; letter-spacing: -.04em; }
+h1 { font-size: clamp(26px,5vw,44px); margin: .2em 0; }
+h2 { font-size: clamp(20px,3vw,27px); margin-top: 0; }
+h3,dt { margin: 1.5em 0 .4em; font-weight: 700; }
+dd { margin: 0; }
+.label { color: var(--accent); font-weight: 750; margin: 0 0 .5em; font-size: .85rem; }
+.paths { flex-wrap: wrap; }
+.paths a { border-radius: 9px; padding: .5em .9em; background: white; text-decoration: none; font-weight: 650; }
+.paths a:first-child { background: var(--accent); color: white; }
+nav ol { columns: 2; column-gap: 2.5em; }
+li { margin-block: .45em; }
+nav li { break-inside: avoid; margin-top: 0; }
+ol,ul { padding-left: 1.6em; }
+.note { padding: 12px 16px; border-left: 3px solid var(--accent); border-radius: 6px; }
+code { font-size: .92em; }
+pre { overflow: auto; padding: 16px; border-radius: 10px; background: #19332c; color: #f0fff8; line-height: 1.55; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+th,td { padding: .55em; border-bottom: 1px solid var(--line); text-align: left; }
+thead,tbody th { background: var(--canvas); }
+caption,footer { color: var(--subtle); font-size: .9rem; }
+caption { text-align: left; padding-bottom: .5em; }
+footer a { flex: none; }
+@media (max-width:620px) { nav ol { columns: 1; } .paths { align-items: stretch; flex-direction: column; } footer { flex-wrap: wrap; } }
+@media print { section,nav { border: 0; padding: 0; } h2,h3 { break-after: avoid; } .paths,footer a { display: none; } }

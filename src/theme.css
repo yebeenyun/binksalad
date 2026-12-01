@@ -1,0 +1,14 @@
+:root {
+  --ink: #172a26;
+  --subtle: #52665f;
+  --accent: #007954;
+  --mint: #e4f8ef;
+  --canvas: #f4f7f6;
+  --line: #e0e9e5;
+  --radius: 16px;
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--canvas);
+}
+:focus-visible { outline: 3px solid #148c68; outline-offset: 3px; }
